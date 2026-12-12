@@ -22,6 +22,19 @@ benkei app use factory        # without it the functions below do not exist; NO_
 
 `cannot reach the gate` (exit 3): the host is stopped. Tell the person; do not start it.
 
+**Roles per function (decision 131).** Every function names the roles that may call it; the host
+answers `FORBIDDEN` to anyone else before the app runs. `factory.owner` and `factory.developer` (this
+session) keep every function. The five agent roles each reach only their column: `factory.pm`
+(projects, deliveries, PRD, lane-ask, requests), `factory.techlead` (units, specs, launches,
+sessions, the build), `factory.devops` (integrate, release, staging, prod after the person's yes),
+`factory.qa` (review, findings, change requests), `factory.improver` (reads, metrics, incidents).
+Every Monday at 07:00 (Europe/Madrid) the factory leaves the past week's report as a
+`factory-improvement-report` task for `factory.improver`; read the whole of it with `metrics-report`.
+No agent role may call the never-list: `lane-choose`, `deploy-prod`, `questions-answer`,
+`prd-answer`, `deliveries-move`/`-cancel`/`-archive`/`-claim`/`-unclaim`/`-integrated`,
+`subtasks-drop`, `environments-set`, `targets-create`/`-update`, `bases-*` writes, `versions-cut`,
+`modules-hold`/`-release`. The table is `apps/factory/src/roles.rs`.
+
 Every function is `benkei app call <function> '<json>' --json`. Ids: a project by id or key (`CTX`),
 a delivery by its task id or key (`CTX-3`), a target by key (`web`) or id, a version by id or
 `<target>@vX.Y.Z`. Many writes take `"accepted": true`: put it **only after the person said yes** to
@@ -58,6 +71,10 @@ Reads (no confirmation needed):
 | `findings-list`, `changes-list` | `{delivery}` | review findings; change requests |
 | `versions-list`, `versions-get` | `{target?}` / `{version}` | versions and their state (`cut, built, on-staging, changes, ok, in-prod, rolled-back, void`) |
 | `environments-list`, `deployments-list` | `{target?}` / `{version?, target?}` | staging and prod of a target; deployments |
+| `metrics-delivery` | `{delivery}` | what the factory recorded of it: when it reached each point, lead times, attempts and reds per unit, stalls (over 10 min with no job running and nobody asked), person touches, executor minutes per class, job outcomes, its incidents |
+| `metrics-report` | `{from, to}` (`2026-12-07` or an instant; `to` excluded, at most 366 days) | every delivery with an event in the range, totals and medians, the incidents grouped by kind |
+| `releases-get` | `{target}` | the target's open `release` (execution, status, `step`, the person step it `waitingFor`) and the deliveries `toCut` |
+| `activity` | `{delivery?\|target?, since?, limit?}` (not both; `limit` 1-200, default 50) | what moved, newest first: the recorded `events` (substates, jobs, findings, persons asked and answered, cuts), `incidents` and route `runs` |
 | `customers-work`, `bases-list`, `bases-status` | `{customer}` / `{}` / `{base}` | what a customer identity has here; the bases (`portal-kit`) |
 
 Writes **inside Benkei** (say what you will run and wait for a yes, as the base skill says):
@@ -67,7 +84,8 @@ Writes **inside Benkei** (say what you will run and wait for a yes, as the base 
 | Projects | `projects-create` | `{key, name, goal?, customer?}` | a project (customer: an identity) |
 | | `milestones-create`, `phases-create` | `{project, name, goal?, due?, position?}` / `{milestone, name, position?}` | a milestone; a phase |
 | Deliveries | `deliveries-create` | `{project, milestone, phase?, title, target, lane?, prd?, spec?, accepted}` | the delivery (`TARGET_REQUIRED` without target) |
-| | `deliveries-write` | `{delivery, prd?, spec?}` | new text for the PRD or the spec |
+| | `deliveries-write` | `{delivery, prd?, spec?}` | new text for the PRD or the spec (owner and developer only) |
+| | `prd-write`, `spec-write` | `{delivery, prd}` / `{delivery, spec}` | new text for the PRD (`factory.pm`) or the spec (`factory.techlead`) alone |
 | | `deliveries-move` | `{delivery, stage, lane?, accepted?}` | stage `idea, prd, spec, building, review, done`: forward one at a time, back to any; `done` also closes its task `delivered` (pass `accepted`) |
 | | `deliveries-plan` | `{delivery}` | starts the route `delivery-plan` for it (below) |
 | | `deliveries-build` | `{delivery}` | starts (or takes) `delivery-build-<lane>`; the plan starts it by itself, so only for a delivery planned before that |
@@ -77,6 +95,7 @@ Writes **inside Benkei** (say what you will run and wait for a yes, as the base 
 | | `deliveries-close` | `{delivery, accepted}` | closes `delivered` a delivery already in prod (`Done · done`) whose task is still open: the release runs as the app's agent, which may not close it; the next step says `close` (`NOT_DELIVERED` before prod) |
 | PRD and spec | `prd-start` | `{delivery, request?}` | the PRD interview (an executor job), with the request in the person's words |
 | | `prd-answer` | `{delivery, answer}` | the person's answer to the open question; pass it word for word |
+| | `prd-answer-task` | `{delivery, task}` | copies into the open interview question, word for word, what a person answered to a `prd` question (`subtasks-ask` with `subject: prd`): closed with a note or answered from their session; once (`ANSWER_USED`) |
 | | `questions-answer` | `{delivery, task, answer, accepted}` | the person's answer to an open question of the pipeline (`waiting[]`, type `factory-answer-question` or `factory-decide-finding`), word for word, with their yes; never the lane or the OK to prod |
 | | `spec-propose` | `{delivery}` | the light spec: units by module, points, proposed lane |
 | | `lane-ask` | `{delivery, accepted}` | opens `factory-choose-lane` for the owner (accepts PRD and split) |
@@ -90,10 +109,13 @@ Writes **inside Benkei** (say what you will run and wait for a yes, as the base 
 | Executor | `subtasks-create` | `{delivery, title, module, spec, tests?, accepted}` | a code subtask on one module; `tests` only when it brings new tests |
 | | `subtasks-launch` | `{subtask, minutes?}` | sends it to the executor (default 60 min) |
 | | `sessions-refresh`, `sessions-result`, `sessions-cancel` | `{session, accepted?}` | how it goes; the end (`done` with branch and commit, `stuck` with reason and test output, nothing pushed, or `error`); cancel |
+| | `subtasks-split` | `{subtask, parts: [{title, spec, module?, tests?}], accepted}` | a unit never launched becomes 2-5 smaller ones in its place; the old one is dropped |
+| | `units-reorder` | `{delivery, order}` | the order of the units still waiting to launch (every one, each once) |
 | | `subtasks-drop` | `{subtask, reason, accepted}` | drops a unit that cannot be done (dropping work is the person's call) |
 | | `deliveries-integrate` | `{delivery, minutes?}` | when every unit is `done`: merges `task/<task>` into `release/next` |
 | Person subtasks | `subtasks-ask` | `{delivery, kind: question\|action\|unblock, subject?, reason?, text, options?, refersTo?, onClose?, accepted}` | a subtask only a person closes; the delivery is blocked while open |
 | Review, changes | `review-request` | `{delivery}` | the review job of a `critical` delivery |
+| | `findings-create` | `{delivery, text, file?, line?, severity: low\|medium\|high\|critical}` | files a finding from what was read; settled like a review's |
 | | `findings-fix` | `{finding, decision: fix\|ask\|drop, text?, module?, accepted?}` | a unit fixes it (the route does it by itself, asking nobody); `drop` only after a person said so |
 | | `changes-request`, `changes-spec` | `{delivery, text, how: executor\|local}` / `{change}` | a change on an integrated or staged delivery; the version waits (`CHANGES_OPEN`) |
 | Local | `deliveries-claim`, `deliveries-unclaim`, `deliveries-integrated` | see *Local work* | the plugin's commands call these |
@@ -105,6 +127,7 @@ Writes **inside Benkei** (say what you will run and wait for a yes, as the base 
 | | `deployments-prod`, `deployments-rollback` | `{task}` | only after the owner closed `factory-deploy-prod` / `factory-rollback` with yes |
 | | `deployments-status` | `{deployment}` | follows a run of the `deploy` connector |
 | | `main-promote` | `{version}` | `main` moves fast-forward to a tag already in prod |
+| Improvement | `incidents-add` | `{delivery?, kind, text}` | files what went wrong (`route-stalled`, `deadlock`, `hidden-question`, `judge-blocked`…) for the improver; no confirmation needed |
 | Customers | `requests-create` | `{customer, thread?, title, text, accepted}` | a `development-request` for the owner |
 | | `requests-accept` | `{request, project, milestone, phase?, target, accepted}` | a request a **person** closed `accepted` becomes a delivery |
 | Bases | `bases-create`, `bases-attach` | `{key, name, repository}` / `{base, target, module, version, project, milestone}` | a base; a target built on it |
