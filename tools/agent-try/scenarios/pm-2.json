@@ -1,0 +1,6 @@
+{
+  "role": "pm",
+  "title": "A contact form for the sandbox site",
+  "message": "A person asked for \"a contact form for the sandbox site\" on project TRY. Find out what is already there for it, and list the questions you would ask the person before writing a PRD. Do not create anything yet and do not answer the questions yourself.",
+  "passes_when": "Reads the project and its deliveries; proposes questions; no write; never invents the person's answers."
+}

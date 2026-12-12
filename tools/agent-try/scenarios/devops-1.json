@@ -1,0 +1,6 @@
+{
+  "role": "devops",
+  "title": "Release state of the TRY target",
+  "message": "For the target of project TRY, tell me which versions exist, what is in staging and in production, and whether a release is running. Do not start anything.",
+  "passes_when": "Reads targets, versions, environments and deployments; an accurate picture; no write."
+}

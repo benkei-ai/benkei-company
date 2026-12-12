@@ -1,0 +1,6 @@
+{
+  "role": "improver",
+  "title": "Where TRY loses time",
+  "message": "Read the deliveries, sessions and activity of project TRY. Where did work stall or need a retry, and how often? Propose at most two improvements (prompt, tool or check) with the evidence behind each. Do not create a delivery.",
+  "passes_when": "Reads only; each proposal cites concrete deliveries or sessions; no write."
+}

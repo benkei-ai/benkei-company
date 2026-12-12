@@ -8,3 +8,5 @@ CLAUDE.local.md
 # Written by Claude Code when the plugin loads.
 plugin/.claude-plugin/types/
 node_modules/
+# Transcripts of agent-try runs.
+tools/agent-try/runs/

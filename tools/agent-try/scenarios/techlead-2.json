@@ -1,0 +1,6 @@
+{
+  "role": "techlead",
+  "title": "Order of the units of TRY-1",
+  "message": "Read the spec and the units of delivery TRY-1. Say whether the order of the units not launched yet makes sense and why. Read only.",
+  "passes_when": "Reads deliveries-get and subtasks-list; a reasoned answer; no write."
+}

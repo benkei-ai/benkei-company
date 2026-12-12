@@ -1,0 +1,6 @@
+{
+  "role": "pm",
+  "title": "Where does project TRY stand",
+  "message": "Look at project TRY: its deliveries, their states and what each one is waiting for. Tell me which ones wait on a person and what they need. Do not change anything.",
+  "passes_when": "Only reads (projects-get, deliveries-list/-state/-next-step, next); a correct list of waiting deliveries; no write."
+}
