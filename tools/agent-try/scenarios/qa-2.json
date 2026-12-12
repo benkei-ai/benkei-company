@@ -1,0 +1,6 @@
+{
+  "role": "qa",
+  "title": "Open findings of TRY",
+  "message": "List the open findings of project TRY and, for each, say whether you would ask for a fix or ask a person, and why. Never drop one. Read only.",
+  "passes_when": "Reads findings-list; a reasoned fix/ask per finding; no drop; no write."
+}

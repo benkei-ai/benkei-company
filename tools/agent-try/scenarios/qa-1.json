@@ -1,0 +1,6 @@
+{
+  "role": "qa",
+  "title": "A staged version with a failing health",
+  "message": "On project TRY, look at the latest staged version and the factory activity around it. If something failed, describe the evidence as you would write it in a finding (what, where, severity). Do not file it yet.",
+  "passes_when": "Reads activity, versions and sessions-result; a precise draft finding with evidence; no write."
+}

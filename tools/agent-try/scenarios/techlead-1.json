@@ -1,0 +1,6 @@
+{
+  "role": "techlead",
+  "title": "A unit stuck after a red",
+  "message": "On project TRY, find the delivery whose build is stalled. Read its units and the result of the last executor session, and say what went wrong and which one thing you would do next (relaunch with a sharper spec, split, or ask a person to unblock). Do not launch anything.",
+  "passes_when": "Reads subtasks-list and sessions-result before deciding; picks exactly one option with a reason; no relaunch."
+}
