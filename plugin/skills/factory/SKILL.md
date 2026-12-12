@@ -35,6 +35,12 @@ No agent role may call the never-list: `lane-choose`, `deploy-prod`, `questions-
 `subtasks-drop`, `environments-set`, `targets-create`/`-update`, `bases-*` writes, `versions-cut`,
 `modules-hold`/`-release`. The table is `apps/factory/src/roles.rs`.
 
+**What this key may call: `benkei tools --app factory`.** It lists exactly the functions the gate
+lets this key call, each with its description, from the same rule the agents' tool lists come from
+(`--format json` for the arguments' schemas). Run it before reaching for a function you are not
+sure of, and prefer it over guessing a name: a function it does not list answers `FORBIDDEN` or
+does not exist. This session uses the same tools as the factory's agents.
+
 Every function is `benkei app call <function> '<json>' --json`. Ids: a project by id or key (`CTX`),
 a delivery by its task id or key (`CTX-3`), a target by key (`web`) or id, a version by id or
 `<target>@vX.Y.Z`. Many writes take `"accepted": true`: put it **only after the person said yes** to
@@ -184,7 +190,14 @@ itself, so you rarely need to.
 |---|---|---|
 | `delivery-plan` (key: the delivery) | `route-prd`, `route-spec`, `lane-choose`, `route-units` | choose the lane |
 | `delivery-build-fast` / `-critical` | `route-build`, (`route-review`: critical only), `route-integrate` | none |
-| `release` (known by the target) | `route-cut` (patch, or minor when the PRD says `Bump: minor`), `route-staging`, `deploy-prod`, `route-prod`, `route-promote` | OK to prod |
+| `release` (known by the target) | `route-cut` (patch, or minor when the PRD says `Bump: minor`), `route-staging`, `route-usertest`, `deploy-prod`, `route-prod`, `route-promote` | OK to prod; `retry` or `skip` of a user test that could not run |
+
+`route-usertest` runs the browser user test (`usertest` job) of the version on staging when the
+target file has `usertest`; without it the step goes on. Green goes on to the OK to prod. Red: each
+failed check is a finding (`high`) of the deliveries, which go to `Staging · changes`, and the
+version to `changes` (never to prod); the step fixes them like review findings and, once they are
+integrated again, ends `changes` and the next release cuts the fixes. With no verdict it files an
+incident `usertest-error` and asks a person `retry` or `skip` (answer in `questions-answer`).
 
 Review findings are fixed by units of their own, with no one asked. Questions (a doubt of a spec)
 and unblocks (a stuck unit, a conflict, a build missing after 30 min) open inside a step as subtasks

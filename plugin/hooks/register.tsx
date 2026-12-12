@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 
-import type { Current, Named, Pending, Pin, Progress, TaskState, Usage, View } from '../types'
+import type { Current, Moved, Named, Pending, Pin, Progress, TaskState, Usage, View } from '../types'
 import { decideBash, decideWrite, freePort, listening, parseDeliver, parseDev, readTargetFile, touched, worktreeOf, worktreePlan } from './local'
 import type { TargetFile } from './local'
 
@@ -173,7 +173,62 @@ export function place(company: string, department?: string): string {
   return department ? `${company} › ${department}` : company
 }
 
-const RUNS_BENKEI = /(^|[\s;&|(`$])benkei(\s|$)/
+/** How many lines of the agents' activity the pane shows. */
+export const MOVED = 4
+
+/** The jobs of the factory, in plain words. */
+const JOBS: Record<string, string> = {
+  code: 'programar', prd: 'la entrevista', spec: 'la especificación', review: 'la revisión',
+  delivery: 'juntar el trabajo', usertest: 'la prueba de usuario', cut: 'el corte', deploy: 'el despliegue',
+}
+
+/** How a job ended, in plain words. */
+const OUTCOMES: Record<string, string> = { done: 'bien', ok: 'bien', stuck: 'atascado', error: 'con error', cancelled: 'cancelado' }
+
+/** The routes of the factory, in plain words. */
+const ROUTES: Record<string, string> = {
+  'delivery-plan': 'el plan', 'delivery-build-fast': 'la construcción', 'delivery-build-critical': 'la construcción',
+  release: 'la versión',
+}
+
+/** One event of `activity` (its `events`), in a short Spanish line; undefined when it says nothing. */
+function eventText(e: any): string | undefined {
+  const key = typeof e?.delivery === 'string' ? e.delivery : '?'
+  const subject = typeof e?.subject === 'string' ? e.subject : ''
+  const job = JOBS[subject] ?? (subject || 'un trabajo')
+  switch (e?.kind) {
+    case 'substate': return `${key} pasa a ${PHASES[subject] ?? (subject || '?')}`
+    case 'job-launched': return `${key} empieza ${job}`
+    case 'job-ended': {
+      const how = typeof e.outcome === 'string' ? OUTCOMES[e.outcome] ?? e.outcome : undefined
+      return `${key} termina ${job}${how ? ` (${how})` : ''}`
+    }
+    case 'findings': return typeof e.value === 'number' ? `${key}: ${e.value} ${e.value === 1 ? 'hallazgo' : 'hallazgos'}` : `${key}: hallazgos`
+    case 'person-asked': return `${key} pregunta a una persona`
+    case 'person-answered': return `${key}: una persona respondió`
+    case 'cut': return `${key}: versión cortada`
+    default: return typeof e?.kind === 'string' ? `${key}: ${e.kind}` : undefined
+  }
+}
+
+/**
+ * What the factory's agents did last, from `activity` (`events`, `incidents` and route `runs`):
+ * merged, newest first, the first `limit` in short Spanish lines.
+ */
+export function activityLines(out: any, now: Date, limit = MOVED): Moved[] {
+  const all: { at: string; text: string | undefined }[] = [
+    ...list(out?.events).map(e => ({ at: e?.at, text: eventText(e) })),
+    ...list(out?.incidents).map(i => ({ at: i?.at, text: `${typeof i?.delivery === 'string' ? `${i.delivery}: ` : ''}incidencia ${String(i?.kind ?? '')}`.trim() })),
+    ...list(out?.runs).map(r => ({ at: r?.at, text: `${String(r?.key ?? '?')} arranca ${ROUTES[String(r?.route ?? '')] ?? `la ruta ${String(r?.route ?? '?')}`}` })),
+  ]
+  return all
+    .filter((m): m is { at: string; text: string } => typeof m.at === 'string' && typeof m.text === 'string' && !Number.isNaN(new Date(m.at).getTime()))
+    .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
+    .slice(0, limit)
+    .map(m => ({ at: started(m.at, now)?.at ?? '', text: m.text }))
+}
+
+const RUNS_BENKEI =/(^|[\s;&|(`$])benkei(\s|$)/
 /** An engine task id, as the executor takes it (contract executor I4): it names the branch `task/<task>`. */
 const TASK = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 const names = new Map<string, string>()
@@ -323,17 +378,25 @@ async function refresh($: EngineInterface) {
     const others = (tasks.value.tasks as any[]).filter(t => t && t.id !== task?.id)
     pending = { keys: others.slice(0, NEXT).map(t => String(t.key ?? t.id ?? '?')), total: `${others.length}${tasks.value.next ? '+' : ''}` }
   }
+  const roles: string[] = Array.isArray(w.roles) ? w.roles.filter((r: unknown): r is string => typeof r === 'string') : []
+  // What the factory's agents did last: only for a key with a role of the factory; nothing when it fails.
+  let activity: Moved[] | undefined
+  if (roles.some(r => r.startsWith('factory.'))) {
+    const moved = await factory($, 'activity', { limit: 10 }).catch(() => undefined)
+    if (moved?.ok) activity = activityLines(moved.value, new Date())
+  }
   const next: View = {
     kind: 'up',
     at: clock(),
     actor: { id: actor?.id ?? '?', name: actor?.name, kind: w.actor?.kind ?? '?' },
     company: (await named($, w.company)) ?? { id: '?' },
     department: await named($, w.department),
-    roles: Array.isArray(w.roles) ? w.roles.filter((r: unknown): r is string => typeof r === 'string') : [],
+    roles,
     readOnly: w.readOnly === true,
     app,
     pending,
     task,
+    activity,
     identity,
     supervisors: Array.isArray(w.supervisors) ? w.supervisors.filter((p: any) => typeof p?.id === 'string').map((p: any): Named => ({ id: p.id, name: typeof p.name === 'string' ? p.name : undefined })) : [],
   }
@@ -840,11 +903,24 @@ export const register: Register = on => {
         )
       : null
 
+    // What the factory's agents did last; nothing when it could not be read or nothing moved.
+    const moved = v.activity?.length
+      ? section(
+          <Box flexDirection="column">
+            {title('AGENTES')}
+            {v.activity.map(m => (
+              <Text color={C.value} wrap="truncate-end"><Text color={C.muted}>{`${m.at} `}</Text>{m.text}</Text>
+            ))}
+          </Box>,
+        )
+      : null
+
     return frame(
       <Box flexDirection="column">
         {agent}
         {task}
         {pending}
+        {moved}
       </Box>,
     )
   })

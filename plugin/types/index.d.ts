@@ -21,7 +21,12 @@ export type View =
       pending?: Pending
       /** The task in course (`benkei task use`, read back by `whoami --json`); absent when none is set or it is closed or gone. */
       task?: Current
+      /** What the factory's agents did last (`activity`), newest first; absent when it could not be read. */
+      activity?: Moved[]
     }
+
+/** One line of the agents' activity: when (`10:21`, or `10/12` another day) and what, in plain words. */
+export type Moved = { at: string; text: string }
 
 /** How the pane colours the task in course: blue, amber or red. */
 export type TaskState = 'running' | 'blocked' | 'waiting' | 'error'
