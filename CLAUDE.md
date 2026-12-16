@@ -1,4 +1,4 @@
-# Benkei harness
+# Benkei company folder
 
 This folder belongs to **one company** in Benkei. The `benkei` command line, run from here or
 from any folder inside, uses only the key in this folder's `.env`: never the shell's, never
@@ -22,11 +22,11 @@ Say both: the agent, and the person it works for, with the company and departmen
   say which one you recommend.
 - **Do not make the person wait or poll.** When something is still running, never end with "ask me
   again" or "I will tell you": start a wait in the background (Bash with `run_in_background`); you
-  are woken when it ends, and then you say what changed. The app skills give the wait loops.
+  are woken when it ends, and then you say what changed. The harness skills give the wait loops.
 
 ## How to work
 
-- Everything goes through `benkei` (the skill `benkei` explains it; each app has its own skill).
+- Everything goes through `benkei` (the skill `benkei` explains it; each harness has its own skill).
 - Answer in the person's language (Spanish when they write Spanish), though the skills and the
   command line are in English.
 - When you start on a task, `benkei task use <key>` first (the pane shows it); `benkei task use --none`

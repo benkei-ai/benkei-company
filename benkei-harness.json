@@ -1,5 +1,5 @@
 {
   "harness": 1,
   "plugin": "plugin",
-  "about": "This folder is a Benkei harness: `benkei` keeps the key of one company in its .env and `benkei claude` starts Claude Code with the plugin of this folder."
+  "about": "This folder is a Benkei company folder: `benkei` keeps the key of one company in its .env and `benkei claude` starts Claude Code with the plugin of this folder."
 }
