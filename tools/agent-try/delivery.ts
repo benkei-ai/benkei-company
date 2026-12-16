@@ -22,6 +22,10 @@ export interface DeliveryOptions {
   readonly maxTurns: number;
   readonly maxToolCalls: number;
   readonly maxResultBytes: number;
+  /** While only a running job's follow-up can go, refresh it every this many seconds… */
+  readonly poll: number;
+  /** …for at most this many minutes. */
+  readonly wait: number;
 }
 
 /** Claude for QA, Tech lead and Improver; Grok for PM and DevOps (plan A.2). */
@@ -35,7 +39,7 @@ export const DEFAULT_MODELS: Readonly<Record<Role, string>> = {
 
 export const DELIVERY_USAGE = `Usage: bun tools/agent-try/loop.ts --delivery <KEY> [--dry-run] [--rounds N] [--budget USD]
          [--state-company <dir>] [--company-root <dir>] [--model-<role> <model>] [--allow-real]
-         [--max-turns N] [--max-tool-calls N] [--max-result-bytes N]
+         [--max-turns N] [--max-tool-calls N] [--max-result-bytes N] [--poll S] [--wait M]
 
   Drives the five Factory agents on one delivery, in turn, until it needs a person or is done.
   --delivery        the delivery key (TRY-2); live runs refuse any project but TRY without --allow-real
@@ -46,6 +50,9 @@ export const DELIVERY_USAGE = `Usage: bun tools/agent-try/loop.ts --delivery <KE
   --company-root    each role runs in <root>-<role> (default ~/empresas/context)
   --model-<role>    the model of one role (defaults: pm and devops grok; techlead, qa and
                     improver claude-sonnet-5-5)
+  --poll, --wait    while a job runs on the executor (the only step is its follow-up), the loop
+                    calls the follow-up itself every --poll seconds (default 30) for at most
+                    --wait minutes (default 30), with no model turn
   env AGENT_LLM_URL, AGENT_LLM_KEY_FILE as in run.ts`;
 
 function positiveInt(flag: string, raw: string): number {
@@ -77,7 +84,7 @@ export function parseDeliveryArgs(argv: readonly string[], home: string): Delive
     i++;
   }
   const modelFlags = ROLES.map((r) => `--model-${r}`);
-  const known = ["--delivery", "--rounds", "--budget", "--state-company", "--company-root", "--max-turns", "--max-tool-calls", "--max-result-bytes", ...modelFlags];
+  const known = ["--delivery", "--rounds", "--budget", "--state-company", "--company-root", "--max-turns", "--max-tool-calls", "--max-result-bytes", "--poll", "--wait", ...modelFlags];
   for (const flag of values.keys()) if (!known.includes(flag)) throw new Error(`unknown option ${flag}`);
 
   const delivery = values.get("--delivery");
@@ -99,6 +106,8 @@ export function parseDeliveryArgs(argv: readonly string[], home: string): Delive
     maxTurns: int("--max-turns", 20),
     maxToolCalls: int("--max-tool-calls", 40),
     maxResultBytes: int("--max-result-bytes", 8000),
+    poll: int("--poll", 30),
+    wait: int("--wait", 30),
   };
 }
 
@@ -116,6 +125,15 @@ export interface NextAction {
   readonly action: string;
   readonly function?: string;
   readonly module?: string | null;
+  readonly session?: string;
+}
+
+/** The PRD interview (`prd-interview`), read while the PRD is being written. */
+export interface Interview {
+  readonly state: string;
+  /** The open question a person must answer, or null. */
+  readonly question: string | null;
+  readonly options: readonly string[];
 }
 
 export interface DeliveryState {
@@ -131,6 +149,8 @@ export interface DeliveryState {
   readonly waiting: readonly unknown[];
   /** What `deliveries-next-step` says can go now. */
   readonly now: readonly NextAction[];
+  /** The PRD interview, only read at `idea` and `prd`. */
+  readonly interview?: Interview | null;
 }
 
 type Json = Record<string, unknown>;
@@ -138,8 +158,28 @@ const obj = (v: unknown): Json => (v && typeof v === "object" && !Array.isArray(
 const str = (v: unknown, fallback = ""): string => (typeof v === "string" ? v : fallback);
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
-/** Builds the state from the `--json` output of `deliveries-state`, `deliveries-next-step` and `deliveries-get`. */
-export function parseDeliveryState(key: string, stateOut: string, nextOut: string, getOut: string): DeliveryState {
+function optionText(v: unknown): string {
+  if (typeof v === "string") return v;
+  const o = obj(v);
+  return str(o.label) || str(o.text) || str(o.value) || JSON.stringify(v);
+}
+
+/** The `--json` output of `prd-interview`: its state and the open question with its options. */
+export function parseInterview(out: string): Interview {
+  const i = obj(obj(JSON.parse(out)).output);
+  const pending = i.pending;
+  const p = obj(pending);
+  const question = typeof pending === "string" ? pending : str(p.question) || str(p.text) || null;
+  return { state: str(i.state), question, options: Array.isArray(p.options) ? p.options.map(optionText) : [] };
+}
+
+/** Whether the PRD interview is read for this substate. */
+export function readsInterview(substate: string): boolean {
+  return substate === "idea" || substate === "prd";
+}
+
+/** Builds the state from the `--json` output of `deliveries-state`, `deliveries-next-step` and `deliveries-get` (and `prd-interview`). */
+export function parseDeliveryState(key: string, stateOut: string, nextOut: string, getOut: string, interviewOut?: string): DeliveryState {
   const state = obj(obj(JSON.parse(stateOut)).output);
   if (!state.stage) throw new Error(`deliveries-state for ${key} answered without a stage`);
   const next = obj(obj(JSON.parse(nextOut)).output);
@@ -150,7 +190,7 @@ export function parseDeliveryState(key: string, stateOut: string, nextOut: strin
   const now = (Array.isArray(next.now) ? next.now : [])
     .map(obj)
     .filter((a) => str(a.delivery, key) === key)
-    .map((a) => ({ action: str(a.action), ...(a.function ? { function: str(a.function) } : {}), ...(a.module !== undefined ? { module: (a.module as string | null) ?? null } : {}) }));
+    .map((a) => ({ action: str(a.action), ...(a.function ? { function: str(a.function) } : {}), ...(a.module !== undefined ? { module: (a.module as string | null) ?? null } : {}), ...(typeof a.session === "string" && a.session ? { session: a.session } : {}) }));
   return {
     delivery: key,
     title: str(get.title, key),
@@ -162,12 +202,16 @@ export function parseDeliveryState(key: string, stateOut: string, nextOut: strin
     units: { done: num(units.done), total: num(units.total) },
     waiting: [...stateWaiting, ...nextWaiting],
     now,
+    ...(interviewOut === undefined ? {} : { interview: parseInterview(interviewOut) }),
   };
 }
 
 /** What counts as movement between rounds. */
 export function fingerprint(s: DeliveryState): string {
-  return JSON.stringify([s.stage, s.substate, s.status, s.units.done, s.units.total, s.waiting.length]);
+  const base: unknown[] = [s.stage, s.substate, s.status, s.units.done, s.units.total, s.waiting.length];
+  // The interview only counts once read, so a state without it keeps its old fingerprint.
+  if (s.interview) base.push(s.interview.state, s.interview.question);
+  return JSON.stringify(base);
 }
 
 export function isFinished(s: DeliveryState): boolean {
@@ -182,8 +226,58 @@ export const PERSON_ONLY = new Set(["deliveries-move", "deliveries-claim", "deli
  * `local` waits for a person's `deliveries-claim`, the plugin's /dev).
  */
 export function needsPerson(s: DeliveryState): boolean {
-  if (s.blocked || s.waiting.length > 0) return true;
+  if (s.blocked || s.waiting.length > 0 || openQuestion(s) !== null) return true;
   return s.now.length > 0 && s.now.every((a) => a.function !== undefined && PERSON_ONLY.has(a.function));
+}
+
+/** The PRD interview's open question, which only a person answers (through `benkei pm`). */
+export function openQuestion(s: DeliveryState): Interview | null {
+  return s.interview && s.interview.question ? s.interview : null;
+}
+
+/** Follow-ups of a job running on the executor: they only pick up its end. */
+export const FOLLOW_UPS = new Set(["sessions-refresh", "prd-refresh"]);
+
+const isFollowUp = (a: NextAction): boolean => a.action === "follow" || (a.function !== undefined && FOLLOW_UPS.has(a.function));
+
+/**
+ * A job runs and nothing else can go: every step the factory says can go now is that job's
+ * follow-up, or there is none and the PRD interview is still asking with no question yet. A model
+ * turn would only call the follow-up, so the loop calls it itself (`followUpCalls`) and waits.
+ */
+export function waitingOnJob(s: DeliveryState): boolean {
+  if (isFinished(s) || needsPerson(s)) return false;
+  if (s.now.length > 0) return s.now.every(isFollowUp);
+  return s.interview?.state === "asking" || s.interview?.state === "running";
+}
+
+export interface FollowUpCall {
+  readonly fn: string;
+  readonly args: Record<string, unknown>;
+}
+
+/** The calls that pick up a running job's end: each session followed, and the PRD while it is written. */
+export function followUpCalls(s: DeliveryState): FollowUpCall[] {
+  const calls: FollowUpCall[] = [];
+  const add = (c: FollowUpCall) => {
+    if (!calls.some((x) => x.fn === c.fn && JSON.stringify(x.args) === JSON.stringify(c.args))) calls.push(c);
+  };
+  for (const a of s.now) {
+    if (a.function === "prd-refresh") add({ fn: "prd-refresh", args: { delivery: s.delivery } });
+    else if (a.function === "sessions-refresh" || a.action === "follow") add({ fn: "sessions-refresh", args: a.session ? { session: a.session } : {} });
+  }
+  if (readsInterview(s.substate) || s.interview) add({ fn: "prd-refresh", args: { delivery: s.delivery } });
+  return calls;
+}
+
+/** The open PRD question in plain words, for the person who answers it. */
+export function questionText(s: DeliveryState): string | null {
+  const q = openQuestion(s);
+  if (!q) return null;
+  const lines = [`The PRD interview of ${s.delivery} asks a person:`, "", `  ${q.question}`];
+  if (q.options.length) lines.push("", "  Options:", ...q.options.map((o, i) => `    ${i + 1}. ${o}`));
+  lines.push("", "Answer it with `benkei pm`; then run the loop again.");
+  return `${lines.join("\n")}\n`;
 }
 
 // ── Who takes a turn ─────────────────────────────────────────────────────────────────────────
@@ -259,7 +353,7 @@ export function improverTurn(s: DeliveryState, options: Pick<DeliveryOptions, "m
   return { role: "improver", model: options.models.improver, company: companyFor(options, "improver"), message: turnMessage("improver", s) };
 }
 
-export type LoopStop = "done" | "needs_person" | "no_movement" | "no_role" | "budget" | "rounds" | "model_error";
+export type LoopStop = "done" | "needs_person" | "no_movement" | "no_role" | "budget" | "rounds" | "model_error" | "job_running";
 
 /** Why the loop stops before a round, or null to go on. */
 export function stopBefore(s: DeliveryState): LoopStop | null {
@@ -270,8 +364,9 @@ export function stopBefore(s: DeliveryState): LoopStop | null {
 }
 
 export function dryRunPlan(s: DeliveryState, options: DeliveryOptions): string {
-  const stop = stopBefore(s);
-  const turns = stop ? [] : planRound(s, options);
+  const waiting = waitingOnJob(s);
+  const stop = waiting ? null : stopBefore(s);
+  const turns = stop || waiting ? [] : planRound(s, options);
   const lines = [
     `# Dry run: the agents' loop on ${s.delivery} ("${s.title}")`,
     `stage ${s.stage}, substate ${s.substate}, status ${s.status}, units ${s.units.done}/${s.units.total}, ${s.blocked ? "blocked" : "not blocked"}, ${s.waiting.length} waiting on a person`,
@@ -281,7 +376,12 @@ export function dryRunPlan(s: DeliveryState, options: DeliveryOptions): string {
   ];
   if (stop) {
     lines.push(`## Round 1: no turn (${stop})`);
-    if (stop === "needs_person" && !s.blocked && s.waiting.length === 0) lines.push("", `Only a person's step can go now: ${s.now.map((a) => a.function).join(", ")}.`);
+    const question = questionText(s);
+    if (question) lines.push("", question.trimEnd());
+    else if (stop === "needs_person" && !s.blocked && s.waiting.length === 0) lines.push("", `Only a person's step can go now: ${s.now.map((a) => a.function).join(", ")}.`);
+  }
+  else if (waitingOnJob(s)) {
+    lines.push("## Round 1: wait for the running job first, no model turn", "", `every ${options.poll} s, at most ${options.wait} min: ${followUpCalls(s).map((c) => `${c.fn} ${JSON.stringify(c.args)}`).join("; ")}`);
   }
   else {
     lines.push(`## Round 1 (${turns.length} turn${turns.length === 1 ? "" : "s"})`);

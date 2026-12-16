@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_MODELS, type DeliveryState, dryRunPlan, fingerprint, parseDeliveryArgs, parseDeliveryState, planRound, rolesFor, stopBefore } from "./delivery.ts";
+import { DEFAULT_MODELS, type DeliveryState, dryRunPlan, fingerprint, followUpCalls, parseDeliveryArgs, parseDeliveryState, planRound, questionText, rolesFor, stopBefore, waitingOnJob } from "./delivery.ts";
 import type { RunOutput, Runner } from "./lib.ts";
 import { main } from "./run.ts";
 
@@ -24,6 +24,8 @@ describe("options", () => {
     expect(o.models.devops).toBe("grok");
     expect(o.stateCompany).toBe(`${HOME}/empresas/context`);
     expect(o.companyRoot).toBe(`${HOME}/empresas/context`);
+    expect([o.poll, o.wait]).toEqual([30, 30]);
+    expect(parseDeliveryArgs(["--delivery", "TRY-2", "--poll", "5", "--wait", "2"], HOME)).toMatchObject({ poll: 5, wait: 2 });
   });
   test("flags", () => {
     const o = parseDeliveryArgs(["--delivery", "TRY-2", "--rounds", "1", "--budget", "0.5", "--model-pm", "agent", "--dry-run"], HOME);
@@ -109,7 +111,10 @@ function fakeBenkei(states: Partial<DeliveryState>[]): Fake {
       const s = state(states[Math.min(reads++, states.length - 1)]);
       return ok(out({ blocked: s.blocked, stage: s.stage, substate: s.substate, status: s.status, readyForTechLead: false, units: s.units, waiting: s.waiting }));
     }
-    if (fn === "deliveries-next-step") return ok(out({ now: [], waiting: [] }));
+    const last = state(states[Math.min(reads - 1, states.length - 1)]);
+    if (fn === "deliveries-next-step") return ok(out({ now: last.now.map((a) => ({ delivery: "TRY-2", ...a })), waiting: [] }));
+    if (fn === "prd-interview") return ok(out({ state: last.interview?.state ?? "asking", pending: last.interview?.question ? { question: last.interview.question, options: last.interview.options.map((label) => ({ label })) } : null, turns: [] }));
+    if (fn === "prd-refresh" || fn === "sessions-refresh") return ok(out({ outcome: "running" }));
     if (fn === "deliveries-get") return ok(out({ delivery: { key: "TRY-2", title: "Contact form" } }));
     return ok(out({ subtasks: [] }));
   };
@@ -127,13 +132,13 @@ function fakeFetch(cost: number): typeof fetch {
   }) as unknown as typeof fetch;
 }
 
-function setup(states: Partial<DeliveryState>[], cost = 0.01) {
+function setup(states: Partial<DeliveryState>[], cost = 0.01, sleeps: number[] = []) {
   const dir = mkdtempSync(join(tmpdir(), "agent-try-delivery-"));
   const keyFile = join(dir, "key");
   writeFileSync(keyFile, "sk-test-secret-value-123\n");
   const benkei = fakeBenkei(states);
   const printed: string[] = [];
-  const deps = { run: benkei.run, fetch: fakeFetch(cost), env: { AGENT_LLM_KEY_FILE: keyFile }, out: (t: string) => printed.push(t), runsDir: join(dir, "runs"), now: () => new Date("2026-12-16T12:00:00Z") };
+  const deps = { run: benkei.run, fetch: fakeFetch(cost), env: { AGENT_LLM_KEY_FILE: keyFile }, out: (t: string) => printed.push(t), runsDir: join(dir, "runs"), now: () => new Date("2026-12-16T12:00:00Z"), sleep: async (ms: number) => void sleeps.push(ms) };
   return { dir, benkei, printed, deps };
 }
 
@@ -193,5 +198,105 @@ describe("the loop", () => {
     const lines = summaryLines(deps.runsDir);
     expect(lines.filter((l) => l.event === "round")).toHaveLength(1);
     expect(lines.at(-1)!.stop).toBe("rounds");
+  });
+});
+
+// ── A job running on the executor, and the PRD interview's open question ───────────────────────
+
+const FOLLOW = { action: "follow", function: "sessions-refresh", module: null, session: "s-1" };
+const ASKING = { state: "asking", question: null, options: [] };
+const QUESTION = { state: "asking", question: "Should the badge count tasks of every company?", options: ["Only this company", "Every company"] };
+
+describe("a running job", () => {
+  test("only follow-ups can go: wait, no turn; the follow-up calls are the session and the PRD", () => {
+    const s = state({ stage: "prd", substate: "prd", now: [FOLLOW], interview: ASKING });
+    expect(waitingOnJob(s)).toBe(true);
+    expect(followUpCalls(s)).toEqual([{ fn: "sessions-refresh", args: { session: "s-1" } }, { fn: "prd-refresh", args: { delivery: "TRY-2" } }]);
+    expect(waitingOnJob(state({ now: [{ action: "follow", function: "sessions-refresh" }] }))).toBe(true);
+    expect(followUpCalls(state({ now: [{ action: "follow", function: "sessions-refresh" }] }))).toEqual([{ fn: "sessions-refresh", args: {} }]);
+    // The interview still asking with nothing else to do is a running job too.
+    expect(waitingOnJob(state({ substate: "prd", interview: ASKING }))).toBe(true);
+    // Anything else that can go is a turn.
+    expect(waitingOnJob(state({ now: [FOLLOW, { action: "launch", function: "subtasks-launch" }] }))).toBe(false);
+    expect(waitingOnJob(state())).toBe(false);
+  });
+
+  test("an open PRD question needs a person, printed plainly with its options", () => {
+    const s = parseDeliveryState(
+      "TRY-2",
+      out({ stage: "prd", substate: "prd", status: "open", units: { done: 0, total: 0 }, waiting: [] }),
+      out({ now: [], waiting: [] }),
+      out({ delivery: { title: "Badge" } }),
+      out({ state: "asking", pending: { question: QUESTION.question, options: [{ label: "Only this company" }, "Every company"] } }),
+    );
+    expect(s.interview).toEqual(QUESTION);
+    expect(stopBefore(s)).toBe("needs_person");
+    expect(waitingOnJob(s)).toBe(false);
+    const text = questionText(s)!;
+    expect(text).toContain(QUESTION.question);
+    expect(text).toContain("1. Only this company");
+    expect(text).toContain("2. Every company");
+    expect(text).toContain("benkei pm");
+    expect(dryRunPlan(s, parseDeliveryArgs(["--delivery", "TRY-2"], HOME))).toContain(QUESTION.question);
+  });
+
+  test("the loop polls the follow-ups with no model turn and goes on when the state moves", async () => {
+    const sleeps: number[] = [];
+    const prd = { stage: "prd", substate: "prd" };
+    // start: job running; poll 1: still running; poll 2: the job ended (coding moves on to a turn), then the turn changes nothing.
+    const { deps, benkei, printed } = setup([{ ...prd, now: [FOLLOW], interview: ASKING }, { ...prd, now: [FOLLOW], interview: ASKING }, { substate: "spec" }], 0.01, sleeps);
+    expect(await main(["--delivery", "TRY-2", "--rounds", "1", "--poll", "10", "--wait", "1"], deps)).toBe(0);
+    const fns = benkei.calls.map((c) => c.argv[3]);
+    expect(fns.filter((f) => f === "sessions-refresh")).toHaveLength(2);
+    expect(fns.filter((f) => f === "prd-refresh")).toHaveLength(2);
+    expect(benkei.calls.find((c) => c.argv[3] === "sessions-refresh")!.argv[4]).toBe('{"session":"s-1"}');
+    expect(benkei.calls.find((c) => c.argv[3] === "prd-refresh")!.argv[4]).toBe('{"delivery":"TRY-2"}');
+    expect(sleeps).toEqual([10_000]);
+    const lines = summaryLines(deps.runsDir);
+    expect(lines.map((l) => l.event)).toEqual(["start", "wait", "round", "improver", "end"]);
+    expect(lines[1]).toMatchObject({ polls: 2, moved: true });
+    // The round's one turn was the Tech lead's, after the wait; none for the PM while the job ran.
+    expect(readdirSync(deps.runsDir).filter((f) => /-r1-/.test(f)).map((f) => f.includes("techlead"))).toEqual([true]);
+    expect(printed.join("")).toContain("no model turn");
+  });
+
+  test("a turn that leaves a running job is not no_movement: the next round waits for it", async () => {
+    const prd = { stage: "prd", substate: "prd" };
+    const { deps } = setup([{ ...prd, now: [{ action: "prd", function: "prd-start" }], interview: ASKING }, { ...prd, now: [FOLLOW], interview: ASKING }, { ...prd, interview: QUESTION }]);
+    expect(await main(["--delivery", "TRY-2", "--rounds", "3"], deps)).toBe(0);
+    const lines = summaryLines(deps.runsDir);
+    expect(lines.map((l) => l.event)).toEqual(["start", "round", "wait", "improver", "end"]);
+    expect(lines[1]!.stop).toBeNull();
+    expect(lines.at(-1)!.stop).toBe("needs_person");
+  });
+
+  test("out of rounds while a job runs: the loop still follows it to the question", async () => {
+    const prd = { stage: "prd", substate: "prd" };
+    const { deps, printed } = setup([{ ...prd, now: [{ action: "prd", function: "prd-start" }], interview: ASKING }, { ...prd, now: [FOLLOW], interview: ASKING }, { ...prd, interview: QUESTION }]);
+    expect(await main(["--delivery", "TRY-2", "--rounds", "1"], deps)).toBe(0);
+    const lines = summaryLines(deps.runsDir);
+    expect(lines.map((l) => l.event)).toEqual(["start", "round", "wait", "improver", "end"]);
+    expect(lines.at(-1)!.stop).toBe("needs_person");
+    expect(printed.join("")).toContain(QUESTION.question);
+  });
+
+  test("the open question stops the loop with needs_person and prints it", async () => {
+    const { deps, printed } = setup([{ stage: "prd", substate: "prd", interview: QUESTION }]);
+    expect(await main(["--delivery", "TRY-2"], deps)).toBe(0);
+    expect(summaryLines(deps.runsDir).at(-1)!.stop).toBe("needs_person");
+    const text = printed.join("");
+    expect(text).toContain(QUESTION.question);
+    expect(text).toContain("2. Every company");
+  });
+
+  test("a job that does not end within --wait stops with job_running and no turn", async () => {
+    const sleeps: number[] = [];
+    const { deps } = setup([{ stage: "prd", substate: "prd", now: [FOLLOW], interview: ASKING }], 0.01, sleeps);
+    expect(await main(["--delivery", "TRY-2", "--poll", "30", "--wait", "2"], deps)).toBe(0);
+    const lines = summaryLines(deps.runsDir);
+    expect(lines.find((l) => l.event === "wait")).toMatchObject({ polls: 4, moved: false });
+    expect(lines.some((l) => l.event === "round")).toBe(false);
+    expect(lines.at(-1)!.stop).toBe("job_running");
+    expect(sleeps).toEqual([30_000, 30_000, 30_000]);
   });
 });

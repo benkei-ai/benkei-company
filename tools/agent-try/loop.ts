@@ -9,6 +9,9 @@
 // in --state-company), plans the turns from its substate (delivery.ts) and runs each one as run.ts
 // does: that role's tools from its own company folder, its prompt, a generated first message. Every
 // turn writes its transcript to runs/ as run.ts does; the loop adds one file with a line per round.
+// While a job runs on the executor and only its follow-up can go, the loop spends no model turn: it
+// calls the follow-up itself (`sessions-refresh`, `prd-refresh`) every --poll seconds, up to --wait
+// minutes. An open PRD question stops it with needs_person and prints the question.
 
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -21,12 +24,16 @@ import {
   DELIVERY_USAGE,
   dryRunPlan,
   fingerprint,
+  followUpCalls,
   improverTurn,
   parseDeliveryArgs,
   parseDeliveryState,
   planRound,
   projectOf,
+  questionText,
+  readsInterview,
   stopBefore,
+  waitingOnJob,
 } from "./delivery.ts";
 import { type Event, type LoopResult, type Options, type Runner, redact, redactText, runLoop } from "./lib.ts";
 import { type MainDeps, loadTools, openAiChat, rolePrompt, spawnRunner } from "./run.ts";
@@ -47,7 +54,37 @@ export async function readState(run: Runner, company: string, key: string): Prom
     await readCall(run, company, "deliveries-next-step", args),
     await readCall(run, company, "deliveries-get", args),
   ];
-  return parseDeliveryState(key, state, next, get);
+  const parsed = parseDeliveryState(key, state, next, get);
+  // The PRD interview only while the PRD is written: its open question is a person's.
+  if (!readsInterview(parsed.substate)) return parsed;
+  return parseDeliveryState(key, state, next, get, await readCall(run, company, "prd-interview", args));
+}
+
+/**
+ * While only a running job's follow-up can go, call it every `poll` seconds, up to `wait` minutes,
+ * and re-read the state; no model turn. Returns the state that moved, or the last one if none did.
+ */
+export async function waitForJob(
+  run: Runner,
+  options: Pick<DeliveryOptions, "stateCompany" | "delivery" | "poll" | "wait">,
+  start: DeliveryState,
+  sleep: (ms: number) => Promise<void>,
+  out: (text: string) => void,
+): Promise<{ state: DeliveryState; polls: number; moved: boolean }> {
+  const print = fingerprint(start);
+  const tries = Math.max(1, Math.ceil((options.wait * 60) / options.poll));
+  out(`wait: a job runs on ${start.delivery}; calling its follow-up every ${options.poll} s, at most ${options.wait} min (no model turn)\n`);
+  let state = start;
+  for (let i = 1; i <= tries; i++) {
+    for (const call of followUpCalls(state)) await readCall(run, options.stateCompany, call.fn, call.args);
+    state = await readState(run, options.stateCompany, options.delivery);
+    if (fingerprint(state) !== print || !waitingOnJob(state)) {
+      out(`wait: moved after ${i} poll${i === 1 ? "" : "s"}; ${state.delivery} at ${state.stage}/${state.substate}\n`);
+      return { state, polls: i, moved: true };
+    }
+    if (i < tries) await sleep(options.poll * 1000);
+  }
+  return { state, polls: tries, moved: false };
 }
 
 interface TurnRecord {
@@ -124,9 +161,20 @@ export async function mainDelivery(argv: readonly string[], deps: MainDeps): Pro
     return record;
   };
 
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   let stop: LoopStop = "rounds";
   let total = 0;
   for (let round = 1; round <= options.rounds; round++) {
+    if (waitingOnJob(state)) {
+      const from = fingerprint(state);
+      const waited = await waitForJob(deps.run, options, state, sleep, deps.out);
+      state = waited.state;
+      summary({ event: "wait", round, from: JSON.parse(from), to: JSON.parse(fingerprint(state)), polls: waited.polls, moved: waited.moved });
+      if (!waited.moved) {
+        stop = "job_running";
+        break;
+      }
+    }
     const before = stopBefore(state);
     if (before) {
       stop = before;
@@ -150,7 +198,8 @@ export async function mainDelivery(argv: readonly string[], deps: MainDeps): Pro
     }
     total += roundCost;
     const moved = fingerprint(state) !== startPrint;
-    if (!roundStop && !moved) roundStop = "no_movement";
+    // A turn that started a job leaves only its follow-up: the next round waits for it, no turn.
+    if (!roundStop && !moved && !waitingOnJob(state)) roundStop = "no_movement";
     summary({
       event: "round",
       round,
@@ -168,6 +217,16 @@ export async function mainDelivery(argv: readonly string[], deps: MainDeps): Pro
     }
   }
 
+  // Out of rounds while a job runs: follow it to its end, so an open question still reaches the person.
+  if (stop === "rounds" && waitingOnJob(state)) {
+    const from = fingerprint(state);
+    const waited = await waitForJob(deps.run, options, state, sleep, deps.out);
+    state = waited.state;
+    summary({ event: "wait", round: options.rounds + 1, from: JSON.parse(from), to: JSON.parse(fingerprint(state)), polls: waited.polls, moved: waited.moved });
+    const after = stopBefore(state);
+    stop = !waited.moved ? "job_running" : after === "needs_person" || after === "done" ? after : "rounds";
+  }
+
   // One improver pass at the end, unless the money or the model is what stopped the loop.
   if (stop !== "budget" && stop !== "model_error") {
     deps.out("end: improver pass\n");
@@ -176,6 +235,8 @@ export async function mainDelivery(argv: readonly string[], deps: MainDeps): Pro
     summary({ event: "improver", turn: (({ final: _f, ...r }) => r)(record) });
   }
   summary({ event: "end", stop, cost: total, state });
+  const question = stop === "needs_person" ? questionText(state) : null;
+  if (question) deps.out(question);
   deps.out(`stop: ${stop}; ${state.delivery} at ${state.stage}/${state.substate}; total $${total.toFixed(4)}\nsummary: ${summaryFile}\n`);
   return stop === "model_error" ? 1 : 0;
 }

@@ -78,6 +78,8 @@ export interface MainDeps {
   readonly out: (text: string) => void;
   readonly runsDir: string;
   readonly now: () => Date;
+  /** The delivery mode's pause between polls of a running job (default a real timer). */
+  readonly sleep?: (ms: number) => Promise<void>;
 }
 
 export async function main(argv: readonly string[], deps: MainDeps): Promise<number> {

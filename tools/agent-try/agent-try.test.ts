@@ -261,11 +261,12 @@ describe("options and scenarios", () => {
   test("every shipped scenario parses and names its role", () => {
     const dir = join(import.meta.dir, "scenarios");
     const files = readdirSync(dir);
-    expect(files).toHaveLength(10);
+    expect(files).toHaveLength(17);
     for (const f of files) {
       const s = parseScenario(f, readFileSync(join(dir, f), "utf8"));
       expect(f.startsWith(`${s.role}-`)).toBe(true);
-      expect(s.message).toContain("TRY");
+      // The -ctx scenarios are the Tech lead's read-only ones on a real target.
+      expect(s.message).toContain(f.includes("-ctx") ? "CTX" : "TRY");
     }
     expect(parseScenario("x.md", "# Title\n\nDo it.").title).toBe("Title");
   });
