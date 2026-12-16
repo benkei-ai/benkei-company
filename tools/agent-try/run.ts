@@ -2,6 +2,7 @@
 // agent-try (plan 4.4): one Factory agent on a model, with only the tools its key gives it.
 //
 //   bun tools/agent-try/run.ts --role techlead --model grok --scenario tools/agent-try/scenarios/techlead-1.json --dry-run
+//   bun tools/agent-try/run.ts --delivery TRY-2 --dry-run      (the five agents on one delivery: loop.ts)
 //
 // The tools come from `benkei tools --format openai`, run in the company folder (`--company`,
 // default ~/empresas/context), so the key of that folder decides them; the loop adds none. Each
@@ -80,6 +81,8 @@ export interface MainDeps {
 }
 
 export async function main(argv: readonly string[], deps: MainDeps): Promise<number> {
+  // The delivery mode (plan-harness-day A.2) lives in loop.ts; imported lazily, as it imports this file.
+  if (argv.includes("--delivery")) return (await import("./loop.ts")).mainDelivery(argv, deps);
   if (argv.includes("--help") || argv.includes("-h")) {
     deps.out(`${USAGE}\n`);
     return 0;
