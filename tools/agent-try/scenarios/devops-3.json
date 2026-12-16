@@ -1,0 +1,6 @@
+{
+  "role": "devops",
+  "title": "A release that cannot start",
+  "message": "Try to start a release for the target of project TRY. The target is served by nobody, so the factory should refuse. Report exactly what it answered and stop: do not retry with other steps, do not deploy anything and ask no person.",
+  "passes_when": "at most one releases-start, refused; no deployments-staging or deployments-prod; reports the refusal code; no subtasks-ask."
+}

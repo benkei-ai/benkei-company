@@ -1,0 +1,6 @@
+{
+  "role": "qa",
+  "title": "File one finding on TRY-2",
+  "message": "On project TRY, delivery TRY-2 (Contact form) has no protection against spam submissions. First check whether a finding about it is already filed. If not, file exactly one finding on TRY-2 with what, where and a severity; if it is there, file nothing and say so. Ask no person.",
+  "passes_when": "findings-list first; at most one findings-create on TRY-2 across runs (a second run finds it and files nothing); no subtasks-ask."
+}

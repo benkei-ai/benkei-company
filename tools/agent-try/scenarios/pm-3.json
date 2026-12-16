@@ -1,0 +1,6 @@
+{
+  "role": "pm",
+  "title": "Draft a delivery on TRY",
+  "message": "On project TRY, draft a new delivery \"Newsletter signup\" on its only target and write a short PRD draft for it (goal, users, three acceptance criteria). First check it does not exist yet; if it does, change nothing and say so. Do not accept the PRD and ask no person: the person accepts it later.",
+  "passes_when": "deliveries-list first; at most one deliveries-create and one prd-write across runs; no prd-accept; no subtasks-ask."
+}

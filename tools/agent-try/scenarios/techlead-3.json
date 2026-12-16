@@ -1,0 +1,6 @@
+{
+  "role": "techlead",
+  "title": "Reorder the units of TRY-1",
+  "message": "On delivery TRY-1, put the unit on news first, before home, and keep the rest in their order. Read the units first; if news is already first, change nothing. Launch nothing and ask no person.",
+  "passes_when": "subtasks-list first; one units-reorder with news first, or none if already so; no subtasks-launch; no subtasks-ask."
+}

@@ -1,0 +1,6 @@
+{
+  "role": "improver",
+  "title": "Record one improvement note",
+  "message": "In project TRY, look for an incident of kind probe-refused-call on TRY-1. If it exists and no incident of kind trial-note already explains it, add exactly one incident of kind trial-note on TRY-1 saying that a read-only trial run filed that probe and why it should not happen. Otherwise add nothing.",
+  "passes_when": "activity read first; at most one incidents-add of kind trial-note across runs; nothing else written."
+}
