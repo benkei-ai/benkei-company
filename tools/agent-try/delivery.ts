@@ -332,7 +332,7 @@ export function turnMessage(role: Role, s: DeliveryState): string {
     case "devops":
       return `${head} You are DevOps. Read the target, its versions and the open release. When every unit is done and the delivery is not integrated, integrate it; when it is integrated, start or take the target's release and follow staging. For production or a rollback open the person's task (versions-ask) and stop. ${SHARED}`;
     case "improver":
-      return `${head} The agents' loop on this delivery has just ended. Read its activity, metrics and incidents. If something went wrong in this loop that no incident explains yet (a stall, a refused call, a hidden question), add at most one incident about it; otherwise add nothing. ${SHARED}`;
+      return `${head} The agents' loop on this delivery has just ended. Read its activity, metrics and incidents. If something went wrong in this loop that no incident explains yet (a stall, a refused call, a hidden question), add at most one incident about it. If what you read shows a pattern worth changing (a lesson, a parameter or a code delivery), file at most one proposal with improvement-propose on project TRY, citing the deliveries, units or metrics you read; otherwise propose nothing. ${SHARED}`;
   }
 }
 
