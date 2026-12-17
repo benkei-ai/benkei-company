@@ -138,7 +138,7 @@ export function mapToolName(name: string): MappedCall | null {
 
 /** The argv for one tool call: argv only, no shell, never a raw `benkei call`. */
 export function appCallArgv(call: MappedCall, args: Record<string, unknown>): string[] {
-  return ["benkei", "app", "call", call.fn, JSON.stringify(args), "--app", call.app, "--json"];
+  return ["benkei", "harness", "call", call.fn, JSON.stringify(args), "--harness", call.app, "--json"];
 }
 
 export function truncate(text: string, maxBytes: number): { text: string; truncated: boolean } {
@@ -208,7 +208,7 @@ export function dryRunReport(input: {
   if (tools.length === 0) lines.push("(none: this key may call no function of an app)");
   for (const tool of tools) {
     const mapped = mapToolName(tool.function.name);
-    const how = mapped ? `benkei app call ${mapped.fn} '<json>' --app ${mapped.app} --json` : "not an <app>__<function> name: the loop would refuse it";
+    const how = mapped ? `benkei harness call ${mapped.fn} '<json>' --harness ${mapped.app} --json` : "not an <app>__<function> name: the loop would refuse it";
     const description = (tool.function.description ?? "").split("\n")[0]!.trim();
     lines.push(`- ${tool.function.name}: ${description}`, `    → ${how}`);
   }

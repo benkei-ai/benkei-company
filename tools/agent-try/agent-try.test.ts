@@ -62,9 +62,9 @@ describe("tool mapping", () => {
     for (const bad of ["whoami", "__x", "factory__", "Factory__x", "fac tory__x", "factory__x;rm", "a__b c"]) expect(mapToolName(bad)).toBeNull();
   });
 
-  test("a call becomes argv for `benkei app call`, no shell", () => {
+  test("a call becomes argv for `benkei harness call`, no shell", () => {
     expect(appCallArgv({ app: "factory", fn: "projects-get" }, { project: "TRY" })).toEqual([
-      "benkei", "app", "call", "projects-get", '{"project":"TRY"}', "--app", "factory", "--json",
+      "benkei", "harness", "call", "projects-get", '{"project":"TRY"}', "--harness", "factory", "--json",
     ]);
   });
 
@@ -73,7 +73,7 @@ describe("tool mapping", () => {
     const seen: unknown[][] = [];
     const chat = scriptedChat([{ role: "assistant", content: null, tool_calls: [call("c1", "factory__projects-get", { project: "TRY" })] }], seen);
     const result = await runLoop(base(chat, run));
-    expect(calls).toEqual([{ argv: ["benkei", "app", "call", "projects-get", '{"project":"TRY"}', "--app", "factory", "--json"], cwd: "/co" }]);
+    expect(calls).toEqual([{ argv: ["benkei", "harness", "call", "projects-get", '{"project":"TRY"}', "--harness", "factory", "--json"], cwd: "/co" }]);
     expect(result).toMatchObject({ stop: "final", turns: 2, toolCalls: 1, refused: 0, promptTokens: 20, completionTokens: 10, final: "done" });
     expect(result.cost).toBeCloseTo(0.002);
     expect(seen[1]!.at(-1)).toEqual({ role: "tool", tool_call_id: "c1", content: '{"project":"TRY"}' });
@@ -240,7 +240,7 @@ describe("dry run", () => {
     const text = out.join("");
     expect(text).toContain("## Tools it would offer (2)");
     expect(text).toContain("- factory__projects-get: One project.");
-    expect(text).toContain("benkei app call projects-get '<json>' --app factory --json");
+    expect(text).toContain("benkei harness call projects-get '<json>' --harness factory --json");
     expect(text).toContain("You are the Tech lead of the Benkei Factory");
     expect(text).toContain("Never answer for a person");
     expect(text).toContain("model grok at http://127.0.0.1:4400/v1");
@@ -270,4 +270,9 @@ describe("options and scenarios", () => {
     }
     expect(parseScenario("x.md", "# Title\n\nDo it.").title).toBe("Title");
   });
+});
+
+test("a benkei call never inherits a BENKEI_ name: each role reads its own folder", async () => {
+  const { benkeiEnv } = await import("./run.ts");
+  expect(benkeiEnv({ PATH: "/bin", BENKEI_KEY: "k", BENKEI_HARNESS: "finance", BENKEI_APP: "x", HOME: "/h", GONE: undefined })).toEqual({ PATH: "/bin", HOME: "/h" });
 });

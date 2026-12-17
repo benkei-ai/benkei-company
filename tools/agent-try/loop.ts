@@ -42,7 +42,7 @@ const HERE = dirname(new URL(import.meta.url).pathname);
 const DEFAULT_URL = "http://127.0.0.1:4400/v1";
 
 async function readCall(run: Runner, company: string, fn: string, args: Record<string, unknown>): Promise<string> {
-  const out = await run(["benkei", "app", "call", fn, JSON.stringify(args), "--app", "factory", "--json"], company);
+  const out = await run(["benkei", "harness", "call", fn, JSON.stringify(args), "--harness", "factory", "--json"], company);
   if (out.code !== 0) throw new Error(`\`${fn}\` failed in ${company} (exit ${out.code}): ${redactText(out.stderr.trim() || out.stdout.trim(), [])}`);
   return out.stdout;
 }

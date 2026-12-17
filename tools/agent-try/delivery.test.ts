@@ -152,7 +152,7 @@ describe("the loop", () => {
     const { deps, printed, benkei } = setup([{}]);
     expect(await main(["--delivery", "TRY-2", "--dry-run"], deps)).toBe(0);
     expect(printed.join("")).toContain("1. techlead on claude-sonnet-5-5");
-    expect(benkei.calls.every((c) => c.argv[1] === "app" && c.argv[3]!.startsWith("deliveries-"))).toBe(true);
+    expect(benkei.calls.every((c) => c.argv[1] === "harness" && c.argv[3]!.startsWith("deliveries-"))).toBe(true);
   });
 
   test("a live run refuses a real delivery", async () => {

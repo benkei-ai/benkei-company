@@ -6,7 +6,7 @@
 //
 // The tools come from `benkei tools --format openai`, run in the company folder (`--company`,
 // default ~/empresas/context), so the key of that folder decides them; the loop adds none. Each
-// tool call is `benkei app call <fn> '<json>' --app <app> --json` in the same folder. The model is
+// tool call is `benkei harness call <fn> '<json>' --harness <harness> --json` in the same folder. The model is
 // an OpenAI-compatible endpoint (LiteLLM): `AGENT_LLM_URL`, key in the file `AGENT_LLM_KEY_FILE`.
 // A transcript goes to tools/agent-try/runs/ (git-ignored), with secrets redacted.
 
@@ -34,8 +34,16 @@ import {
 const HERE = dirname(new URL(import.meta.url).pathname);
 const DEFAULT_URL = "http://127.0.0.1:4400/v1";
 
+/** The environment of a `benkei` call: this process's, without any `BENKEI_*` name. Bun loads the `.env` of
+ * the folder it starts in, so a loop started in ~/empresas/context carried that folder's key and harness
+ * into every role's call (2026-12-17: the Tech lead ran with the main key and the finance tools). Each
+ * role's `benkei` must read only its own folder's `.env`. */
+export function benkeiEnv(env: Record<string, string | undefined>): Record<string, string> {
+  return Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined && !e[0].startsWith("BENKEI_")));
+}
+
 export const spawnRunner: Runner = async (argv, cwd) => {
-  const child = Bun.spawn([...argv], { cwd, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+  const child = Bun.spawn([...argv], { cwd, env: benkeiEnv(process.env), stdout: "pipe", stderr: "pipe", stdin: "ignore" });
   const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
   return { code, stdout, stderr };
 };
