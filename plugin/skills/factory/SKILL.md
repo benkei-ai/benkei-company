@@ -24,16 +24,19 @@ benkei app use factory        # without it the functions below do not exist; NO_
 
 **Roles per function (decision 131).** Every function names the roles that may call it; the host
 answers `FORBIDDEN` to anyone else before the app runs. `factory.owner` and `factory.developer` (this
-session) keep every function. The five agent roles each reach only their column: `factory.pm`
-(projects, deliveries, PRD, lane-ask, requests), `factory.techlead` (units, specs, launches,
+session) keep every function. The five agents are **sections** of the app, each its own role that
+reaches only its column (`benkei role use factory.<section>` to act in one): `factory.pm`
+(projects, deliveries, requests, the PRD interview, the PRD and its acceptance; its skill is
+**`pm`**), `factory.techlead` (the light spec, the lane question, units, specs, launches,
 sessions, the build), `factory.devops` (integrate, release, staging, prod after the person's yes),
 `factory.qa` (review, findings, change requests), `factory.improver` (reads, metrics, incidents).
 Every Monday at 07:00 (Europe/Madrid) the factory leaves the past week's report as a
 `factory-improvement-report` task for `factory.improver`; read the whole of it with `metrics-report`.
-No agent role may call the never-list: `lane-choose`, `deploy-prod`, `questions-answer`,
-`prd-answer`, `deliveries-move`/`-cancel`/`-archive`/`-claim`/`-unclaim`/`-integrated`,
+No section may call the never-list: `lane-choose`, `deploy-prod`, `questions-answer`,
+`deliveries-move`/`-cancel`/`-archive`/`-claim`/`-unclaim`/`-integrated`,
 `subtasks-drop`, `environments-set`, `targets-create`/`-update`, `bases-*` writes, `versions-cut`,
-`modules-hold`/`-release`. The table is `apps/factory/src/roles.rs`.
+`modules-hold`/`-release`. `prd-answer` is the `pm` section's alone among them (it passes the
+person's words). The table is `harnesses/factory/src/roles.rs`.
 
 **What this key may call: `benkei tools --app factory`.** It lists exactly the functions the gate
 lets this key call, each with its description, from the same rule the agents' tool lists come from
@@ -68,18 +71,20 @@ Reads (no confirmation needed):
 | `projects-list`, `projects-get` | `{}` / `{project}` | projects; one with its milestones, phases and deliveries |
 | `next` | `{milestone}` | what can go now, what can go in parallel, what is blocked |
 | `deliveries-list`, `deliveries-get` | `{project?, milestone?, phase?}` / `{delivery}` | deliveries; one with PRD and spec |
-| `deliveries-state` | `{delivery}` | state, substate, blocked, open person subtasks, the `claim` (person, mode, port, `stale` after 4 h without heartbeat) |
-| `deliveries-next-step` | `{delivery}` or `{milestone}` | the next step of the pipeline and the function that does it |
+| `deliveries-state` | `{delivery}` | state, substate, blocked, open person subtasks, its PRD (`prd.format` `gherkin` or `list`, `prd.criteria`, `prd.accepted`) and **`readyForTechLead`** (the PRD is accepted with valid scenarios and the delivery waits for its spec), the `claim` (person, mode, port, `stale` after 4 h without heartbeat); `frozen` when one of its routes used its whole step budget and moves nothing more; `deliveries-next-step` then lists the way out first: `replan` (`deliveries-plan`), `rebuild` (`deliveries-build`) or `rerelease` (`releases-start` with its target) |
+| `deliveries-next-step` | `{delivery}` or `{milestone}` | the next step of the pipeline, the function that does it and the `section` it belongs to (`pm`, `techlead`, `qa`, `devops`; none: a person's own) |
 | `prd-interview` | `{delivery}` | the PRD interview: questions, answers, the open one |
+| `prd-check` | `{delivery}` or `{prd}` | the PRD of a delivery, or a text not written yet, as the factory reads it: each criterion `CA-n` with its steps, `problems` (what refuses its scenarios), `warnings` |
 | `targets-list`, `targets-get` | `{builds?, app?}` / `{target}` | targets; one with its modules |
 | `modules-hold-status` | `{target, module?, paths?}` | who holds which module; which module some files belong to |
 | `subtasks-list`, `sessions-list` | `{delivery}` | code subtasks; executor sessions |
-| `findings-list`, `changes-list` | `{delivery}` | review findings; change requests |
-| `versions-list`, `versions-get` | `{target?}` / `{version}` | versions and their state (`cut, built, on-staging, changes, ok, in-prod, rolled-back, void`) |
+| `findings-list` | `{delivery}` / `{target?}` | the findings of a delivery; with no delivery, the `low` ones kept for later (`deferred`) of every delivery or of one target |
+| `changes-list` | `{delivery}` | change requests |
+| `versions-list`, `versions-get` | `{target?}` / `{version}` | versions and their state (`cut, built, on-staging, changes, ok, in-prod, rolled-back, void, superseded`; a version left on staging when a newer one of its target reaches prod is `superseded`, `supersededBy` names it, and its deliveries are delivered with it) |
 | `environments-list`, `deployments-list` | `{target?}` / `{version?, target?}` | staging and prod of a target; deployments |
-| `metrics-delivery` | `{delivery}` | what the factory recorded of it: when it reached each point, lead times, attempts and reds per unit, stalls (over 10 min with no job running and nobody asked), person touches, executor minutes per class, job outcomes, its incidents |
+| `metrics-delivery` | `{delivery}` | what the factory recorded of it: when it reached each point, lead times, attempts and reds per unit, stalls (over 10 min with no job running and nobody asked), person touches, executor minutes per class, job outcomes, its incidents, and `cost` (`{usd, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens}`), the sum of what its jobs reported their sessions used (PRD, specs, reviews, code, integrations; executor 0.7.4), `null` when none reported it |
 | `metrics-report` | `{from, to}` (`2026-12-07` or an instant; `to` excluded, at most 366 days) | every delivery with an event in the range, totals and medians, the incidents grouped by kind |
-| `releases-get` | `{target}` | the target's open `release` (execution, status, `step`, the person step it `waitingFor`) and the deliveries `toCut` |
+| `releases-get` | `{target}` | the target's open `release` (execution, status, `step`, the person step it `waitingFor`; `frozen` when it used its whole step budget: call `releases-start`) and the deliveries `toCut` |
 | `activity` | `{delivery?\|target?, since?, limit?}` (not both; `limit` 1-200, default 50) | what moved, newest first: the recorded `events` (substates, jobs, findings, persons asked and answered, cuts), `incidents` and route `runs` |
 | `customers-work`, `bases-list`, `bases-status` | `{customer}` / `{}` / `{base}` | what a customer identity has here; the bases (`portal-kit`) |
 
@@ -91,20 +96,22 @@ Writes **inside Benkei** (say what you will run and wait for a yes, as the base 
 | | `milestones-create`, `phases-create` | `{project, name, goal?, due?, position?}` / `{milestone, name, position?}` | a milestone; a phase |
 | Deliveries | `deliveries-create` | `{project, milestone, phase?, title, target, lane?, prd?, spec?, accepted}` | the delivery (`TARGET_REQUIRED` without target) |
 | | `deliveries-write` | `{delivery, prd?, spec?}` | new text for the PRD or the spec (owner and developer only) |
-| | `prd-write`, `spec-write` | `{delivery, prd}` / `{delivery, spec}` | new text for the PRD (`factory.pm`) or the spec (`factory.techlead`) alone |
+| | `prd-write`, `spec-write` | `{delivery, prd}` / `{delivery, spec}` | new text for the PRD (`factory.pm`) or the spec (`factory.techlead`) alone. A PRD with a ```` ```gherkin ```` block has to read (`INVALID_SCENARIOS`; `prd-check` says why), and a new PRD text removes its acceptance |
 | | `deliveries-move` | `{delivery, stage, lane?, accepted?}` | stage `idea, prd, spec, building, review, done`: forward one at a time, back to any; `done` also closes its task `delivered` (pass `accepted`) |
-| | `deliveries-plan` | `{delivery}` | starts the route `delivery-plan` for it (below) |
-| | `deliveries-build` | `{delivery}` | starts (or takes) `delivery-build-<lane>`; the plan starts it by itself, so only for a delivery planned before that |
-| | `releases-start` | `{target}` | starts (or takes) the target's `release`; the build starts it by itself, so only for deliveries integrated before that (the next step says `cut`) |
-| | `deliveries-cancel` | `{delivery, reason?}` | cancels it and its work |
+| | `deliveries-plan` | `{delivery}` | starts (or takes) the route `delivery-plan` for it (below); for one whose state says `frozen` (next step `replan`) it ends the plan that used its budget and starts a new one (`created: true`), which goes on from where the delivery is |
+| | `deliveries-build` | `{delivery}` | starts (or takes) `delivery-build-<lane>`; the plan starts it by itself, so only for a delivery planned before that, or for one whose state says `frozen`: it ends the build that used its budget and starts a new one (`created: true`), which goes on from where the delivery is (units done stay done) |
+| | `releases-start` | `{target}` | starts (or takes) the target's `release`; the build starts it by itself, so only for deliveries integrated before that (the next step says `cut`), or for a release that says `frozen` (next step `rerelease`): it ends the release that used its budget and starts the next (`created: true`), which goes on with the same version and asks nobody twice |
+| | `deliveries-cancel` | `{delivery, reason?}` | cancels it and its work, and ends its routes: the task of its plan or build execution (`run:<delivery>`, `run:<delivery>:build`) and the person step it waits on (`step:<delivery>:<n>`) are cancelled with a note |
 | | `deliveries-archive` | `{delivery, reason, accepted, replacedBy?}` | only when its core task is gone (`TASK_STILL_THERE` otherwise: cancel) |
-| | `deliveries-close` | `{delivery, accepted}` | closes `delivered` a delivery already in prod (`Done · done`) whose task is still open: the release runs as the app's agent, which may not close it; the next step says `close` (`NOT_DELIVERED` before prod) |
+| | `deliveries-close` | `{delivery, accepted}` | closes `delivered` a delivery already in prod (`Done · done`) whose task is still open: the release runs as the app's agent, which may not close it; the next step says `close` (`NOT_DELIVERED` before prod). A delivery that ends (done, closed, cancelled) while its plan or build route still waits has that route ended: the run's task (`run:<delivery>`) and the person step under it (`step:<delivery>:<n>`, the lane) are cancelled with a note, so nothing of it stays waiting on a person; the release of its target and the OK to prod of a version are not touched. On a delivery already closed, calling it again (or `deliveries-next-step`) cleans what an older close left open; it changes nothing the second time |
 | PRD and spec | `prd-start` | `{delivery, request?}` | the PRD interview (an executor job), with the request in the person's words |
 | | `prd-answer` | `{delivery, answer}` | the person's answer to the open question; pass it word for word |
+| | `prd-refresh` | `{delivery, accepted?}` | follows the turn of the interview that runs (only a `prd` job) and answers the interview as it is, with `outcome` (`running`, `question`, `delivered`, `relaunched`, `asked-person`, `idle`) |
+| | `prd-accept` | `{delivery, accepted}` | the person accepts the PRD and its scenarios, after reading them: the delivery goes to `spec` and is **ready for the Tech lead** (`NO_SCENARIOS` for a PRD without them, `INVALID_SCENARIOS`, `QUESTION_PENDING`, `TASK_BUSY`, `LANE_ASKED`); it launches nothing |
 | | `prd-answer-task` | `{delivery, task}` | copies into the open interview question, word for word, what a person answered to a `prd` question (`subtasks-ask` with `subject: prd`): closed with a note or answered from their session; once (`ANSWER_USED`) |
 | | `questions-answer` | `{delivery, task, answer, accepted}` | the person's answer to an open question of the pipeline (`waiting[]`, type `factory-answer-question` or `factory-decide-finding`), word for word, with their yes; never the lane or the OK to prod |
 | | `spec-propose` | `{delivery}` | the light spec: units by module, points, proposed lane |
-| | `lane-ask` | `{delivery, accepted}` | opens `factory-choose-lane` for the owner (accepts PRD and split) |
+| | `lane-ask` | `{delivery, accepted}` | opens `factory-choose-lane` for the owner (accepts the split; and the PRD, when it is from before the scenarios) |
 | | `subtasks-from-spec` | `{delivery, accepted}` | the split becomes units, at least one (`NO_UNITS`) |
 | | `subtasks-spec` | `{subtask}` | the full spec of one unit before launching it |
 | Targets | `targets-create` | `{key, name, repository, defaultBranch?, integrationBranch?, builds, app?, servedBy, closing}` | registers a repository |
@@ -114,15 +121,15 @@ Writes **inside Benkei** (say what you will run and wait for a yes, as the base 
 | | `modules-holds-pull`, `modules-holds-sync` | `{target}` / `{target, holds}` | mirror the executor's holds, which are the truth |
 | Executor | `subtasks-create` | `{delivery, title, module, spec, tests?, accepted}` | a code subtask on one module; `tests` only when it brings new tests |
 | | `subtasks-launch` | `{subtask, minutes?}` | sends it to the executor (default 60 min) |
-| | `sessions-refresh`, `sessions-result`, `sessions-cancel` | `{session, accepted?}` | how it goes; the end (`done` with branch and commit, `stuck` with reason and test output, nothing pushed, or `error`); cancel |
+| | `sessions-refresh`, `sessions-result`, `sessions-cancel` | `{session, accepted?}` | how it goes; the end (`done` with branch and commit, `stuck` with reason and test output, nothing pushed, or `error`); cancel. A unit follows only its latest session, and a result is applied once: reading an older session of a unit launched again, or any session a second time, only shows it. A unit that ends `stuck` is launched again by the factory once, told why it stopped (`relaunched` is its new session; an incident `unit-relaunched` is filed); its second stop in a row, an `error`, or a stop no relaunch fixes (`OUT_OF_SPEC`, `DEP_NOT_NAMED`, a limit of the subscription) waits for a person's `unblock`, which names every stop. The session carries what its job used (`costUsd`, `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`; `null` when the executor reported nothing) |
 | | `subtasks-split` | `{subtask, parts: [{title, spec, module?, tests?}], accepted}` | a unit never launched becomes 2-5 smaller ones in its place; the old one is dropped |
 | | `units-reorder` | `{delivery, order}` | the order of the units still waiting to launch (every one, each once) |
 | | `subtasks-drop` | `{subtask, reason, accepted}` | drops a unit that cannot be done (dropping work is the person's call) |
 | | `deliveries-integrate` | `{delivery, minutes?}` | when every unit is `done`: merges `task/<task>` into `release/next` |
-| Person subtasks | `subtasks-ask` | `{delivery, kind: question\|action\|unblock, subject?, reason?, text, options?, refersTo?, onClose?, accepted}` | a subtask only a person closes; the delivery is blocked while open |
+| Person subtasks | `subtasks-ask` | `{delivery, kind: question\|action\|unblock, subject?, reason?, text, title?, options?, refersTo?, onClose?, accepted}` | a subtask only a person closes; the delivery is blocked while open. Its `title` is the one line a person sees in a list: leave it out and the factory writes it from the kind, the delivery and the first words of `text` (`Question on CTX-8: Dark or light?`, `Action for CTX-8: …`, `Unblock CTX-8: a merge conflict`, `Decide a finding of CTX-8: …`), at most 90 characters; pass one only to say it better, and it is kept as it comes. Start `text` with the sentence that says what is asked |
 | Review, changes | `review-request` | `{delivery}` | the review job of a `critical` delivery |
 | | `findings-create` | `{delivery, text, file?, line?, severity: low\|medium\|high\|critical}` | files a finding from what was read; settled like a review's |
-| | `findings-fix` | `{finding, decision: fix\|ask\|drop, text?, module?, accepted?}` | a unit fixes it (the route does it by itself, asking nobody); `drop` only after a person said so |
+| | `findings-fix` | `{finding, decision: fix\|ask\|drop, text?, module?, accepted?}` | a unit fixes it (the route does it by itself, asking nobody); `drop` only after a person said so; also picks up a `deferred` one |
 | | `changes-request`, `changes-spec` | `{delivery, text, how: executor\|local}` / `{change}` | a change on an integrated or staged delivery; the version waits (`CHANGES_OPEN`) |
 | Local | `deliveries-claim`, `deliveries-unclaim`, `deliveries-integrated` | see *Local work* | the plugin's commands call these |
 | Versions | `versions-ask` | `{decision: cut\|prod\|rollback, target?, version?, accepted}` | opens the owner's task for that decision |
@@ -179,7 +186,7 @@ benkei-host admin --as <person> --company <company> app factory <function> --fil
 
 ## Routes (processes)
 
-The pipeline runs as four strict routes (`apps/factory/docs/routes.md`); each execution is a task
+The pipeline runs as four strict routes (`harnesses/factory/docs/routes.md`); each execution is a task
 `factory-route-plan|build|release`. You start the plan with `deliveries-plan`; the rest chains by
 itself: once the lane is chosen the plan starts the build, and the build that integrates starts the
 target's release, which cuts, deploys to staging and stops at the OK to prod. There is no
@@ -193,14 +200,18 @@ itself, so you rarely need to.
 | `release` (known by the target) | `route-cut` (patch, or minor when the PRD says `Bump: minor`), `route-staging`, `route-usertest`, `deploy-prod`, `route-prod`, `route-promote` | OK to prod; `retry` or `skip` of a user test that could not run |
 
 `route-usertest` runs the browser user test (`usertest` job) of the version on staging when the
-target file has `usertest`; without it the step goes on. Green goes on to the OK to prod. Red: each
+target file has `usertest`; without it the step goes on. The factory's copy of the file
+(`targets-modules-refresh`) may be older than the file: with no `usertest` in the copy it launches
+the job all the same, and only the executor's refusal (URL_NOT_ALLOWED) means there is none. Green goes on to the OK to prod. Red: each
 failed check is a finding (`high`) of the deliveries, which go to `Staging · changes`, and the
 version to `changes` (never to prod); the step fixes them like review findings and, once they are
 integrated again, ends `changes` and the next release cuts the fixes. With no verdict it files an
 incident `usertest-error` and asks a person `retry` or `skip` (answer in `questions-answer`).
 
-Review findings are fixed by units of their own, with no one asked. Questions (a doubt of a spec)
-and unblocks (a stuck unit, a conflict, a build missing after 30 min) open inside a step as subtasks
+Review findings are fixed by units of their own, with no one asked. A `low` finding (a nit) is not:
+it is filed `deferred`, kept for later, and holds neither the review nor the integration; `findings-list`
+with no delivery lists them for a later delivery or the improver, and `findings-fix` picks one up. Questions (a doubt of a spec)
+and unblocks (a unit stopped twice in a row, a conflict, a build missing after 30 min) open inside a step as subtasks
 of the delivery; the delivery is blocked and the step repeats until they are settled. Every open
 one is in `waiting` of `deliveries-next-step`, also the ones your key cannot see (with text, options
 and task id). A failed
@@ -279,7 +290,7 @@ D=CTX-7; for i in $(seq 1 36); do
 
 Between steps, wait on the whole delivery: end when `deliveries-next-step` changes its `now`,
 `waiting` or substate. `deliveries-next-step` only reads: a finished job is picked up only when
-someone calls `sessions-refresh`. The build route does that every minute; the plan starts it by
+someone calls `sessions-refresh`. The build route does that every minute and a half; the plan starts it by
 itself once the lane is chosen (for a delivery planned before that, `deliveries-build`). Never launch
 units by hand without a route, or nothing follows their jobs. If no route runs, the loop below
 refreshes the session itself when the step is `follow`:
@@ -298,12 +309,23 @@ the answer word for word: `prd-answer` for the PRD interview, `questions-answer`
 `"accepted": true`) for a question in `waiting`; then keep waiting in the background the same way.
 The lane and the OK to prod are the person's own: give them the `benkei-ok` line, never answer them.
 
+**The PRD and its scenarios.** The acceptance criteria of a PRD are Gherkin scenarios, in its last
+section `## Acceptance criteria`, inside one ```` ```gherkin ```` block: `@CA-n` alone on the line
+before each `Scenario: <the criterion in one sentence>`, then `Given` (optional), `When` and `Then`
+steps (`And`/`But` continue one), English keywords, codes `CA-1`, `CA-2`, … in order. A PRD with
+scenarios waits in `prd` for the person's acceptance (next step `accept`, `prd-accept`); accepted,
+the delivery is in `spec` with `readyForTechLead: true`. A PRD from before the scenarios
+(`prd.format: list`) is never asked for an acceptance and works as it did. The whole PM side, for a
+session that holds `factory.pm`, is the skill **`pm`**.
+
 ## Recipes
 
 **"Change X on the website."** `targets-list` -> find the project (`projects-get`, `next`) ->
 propose title, phase, target and the PRD in a few lines -> after a yes, `deliveries-create` with
 `"target"` and `"accepted": true` -> `deliveries-plan`, or by hand `prd-start` with the request ->
-relay each question of `prd-interview` and pass the answer with `prd-answer` -> `spec-propose` ->
+relay each question of `prd-interview` and pass the answer with `prd-answer` -> when the PRD is out,
+show it with its scenarios (`prd-check`) and, after the person's yes, `prd-accept` (with
+`deliveries-plan` the route waits for this and goes on by itself) -> `spec-propose` ->
 `lane-ask` and tell the person the owner's task is open, with the `benkei-ok` line. Once they
 close it, the build starts by itself (it specifies, launches and follows every unit) and, once
 integrated, the release; the next person step is the OK to prod.

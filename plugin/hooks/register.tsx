@@ -1,11 +1,11 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 
-import type { Current, Moved, Named, Pending, Pin, Progress, TaskState, Usage, View } from '../types'
+import type { Current, Moved, Named, Pending, Pin, Progress, RolePane, TaskState, Usage, View } from '../types'
 import { decideBash, decideWrite, freePort, listening, parseDeliver, parseDev, readTargetFile, touched, worktreeOf, worktreePlan } from './local'
 import type { TargetFile } from './local'
 
-// The pane beside the chat: who `benkei` is working as, in which company and app, the task in
+// The pane beside the chat: who `benkei` is working as, in which company and harness, the task in
 // course (`benkei task use`) and the next pending ones. It only runs `benkei` (never reads the
 // credentials file: the key lives there) and refreshes after every Bash call that ran `benkei`.
 //
@@ -191,6 +191,23 @@ const ROUTES: Record<string, string> = {
   release: 'la versión',
 }
 
+/** How many lines of the pane of a role are shown (boundary 4.1.0). */
+const PANE_LINES = 8
+
+/**
+ * The pane of the role in use, from `benkei role pane --json` (its `output`): its title and its
+ * lines, the values as text. Undefined when there is no role in use or its harness declares no pane.
+ */
+export function paneOf(out: any): RolePane | undefined {
+  const pane = out?.pane
+  if (!pane || typeof pane.title !== 'string') return undefined
+  const lines = list(pane.lines)
+    .filter(l => typeof l?.label === 'string')
+    .slice(0, PANE_LINES)
+    .map(l => ({ label: String(l.label), value: typeof l.value === 'string' || typeof l.value === 'number' ? String(l.value) : '' }))
+  return { title: pane.title, lines }
+}
+
 /** One event of `activity` (its `events`), in a short Spanish line; undefined when it says nothing. */
 function eventText(e: any): string | undefined {
   const key = typeof e?.delivery === 'string' ? e.delivery : '?'
@@ -244,14 +261,14 @@ let lastView: View = { kind: "none" }
  */
 export function whoSection(v: View): string {
   const lines = [
-    "This session works with Benkei through the `benkei` command line (skill benkei). Questions about who the person or the agent is, which company, department, roles or app they work in, are about the Benkei key: answer them with `benkei whoami --json`, never from CLAUDE.md files, the workspace or the account of Claude Code.",
+    "This session works with Benkei through the `benkei` command line (skill benkei). Questions about who the person or the agent is, which company, department, roles or harness they work in, are about the Benkei key: answer them with `benkei whoami --json`, never from CLAUDE.md files, the workspace or the account of Claude Code.",
     "Answer in the language the person writes in (Spanish when they write Spanish), even though the skills, the command line and its output are in English.",
     "When the person says to work on a task, or you start working on one, first run `benkei task use <key or id>` so the pane shows it as the task in course; when it is closed or the person moves to something else, run `benkei task use --none` (or `task use` the next one).",
   ]
   if (v.kind === "up") {
     const name = (n: { id: string; name?: string }) => n.name ?? n.id
     lines.push(
-      `Last \`benkei whoami\` (${v.at}): agent ${name(v.actor)} (${v.actor.kind}) of the company ${name(v.company)}${v.department ? `, department ${name(v.department)}` : ""}; roles ${v.roles.join(", ") || "none"}; the key ${v.readOnly ? "only reads" : "reads and writes"}; app in use ${v.app ?? "none"}; task in course ${v.task ? `${v.task.key} (${v.task.state})` : "none"}; selected identity ${v.identity ? name(v.identity) : "none"}. The key belongs to that agent; it acts for, and answers to, ${v.supervisors?.length ? `its supervisor${v.supervisors.length > 1 ? "s" : ""} ${v.supervisors.map(name).join(", ")} (the person at the terminal is one of them)` : "a person who supervises it"}. Say both: the agent, and the person it works for.`,
+      `Last \`benkei whoami\` (${v.at}): agent ${name(v.actor)} (${v.actor.kind}) of the company ${name(v.company)}${v.department ? `, department ${name(v.department)}` : ""}; roles ${v.roles.join(", ") || "none"}${v.role ? ` (the role in use is ${v.role}: every call is narrowed to it)` : ""}; the key ${v.readOnly ? "only reads" : "reads and writes"}; harness in use ${v.harness ?? "none"}; task in course ${v.task ? `${v.task.key} (${v.task.state})` : "none"}; selected identity ${v.identity ? name(v.identity) : "none"}. The key belongs to that agent; it acts for, and answers to, ${v.supervisors?.length ? `its supervisor${v.supervisors.length > 1 ? "s" : ""} ${v.supervisors.map(name).join(", ")} (the person at the terminal is one of them)` : "a person who supervises it"}. Say both: the agent, and the person it works for.`,
     )
   } else if (v.kind === "down") {
     lines.push(`\`benkei whoami\` failed last time (${v.reason}): say so, and do not guess the company.`)
@@ -290,9 +307,9 @@ async function run($: EngineInterface, args: string[]) {
   }
 }
 
-/** A function of the app `factory`, with the key of the person (`benkei app call`). */
+/** A function of the harness `factory`, with the key of the person (`benkei harness call`). */
 const factory = ($: EngineInterface, fn: string, args: unknown) =>
-  run($, ['app', 'call', fn, JSON.stringify(args), '--app', 'factory'])
+  run($, ['harness', 'call', fn, JSON.stringify(args), '--harness', 'factory'])
 
 /**
  * For a `follow` step, the jobs of the delivery and, for a code job, its units: read only then.
@@ -368,11 +385,12 @@ async function refresh($: EngineInterface) {
   const identity: Named | undefined = sel.ok && sel.value?.identity?.id ? { id: sel.value.identity.id, name: sel.value.identity.name } : undefined
   if (identity?.name) names.set(identity.id, identity.name)
   const actor = await named($, w.actor?.id)
-  const app = typeof w.app === 'string' ? w.app : undefined
-  const task = await current($, w.task, app)
-  // The pending tasks of the app in use: `task list` narrows itself to it (tasks I54). One page is
+  // `harness` since boundary 4.0.0; a `benkei` of the release before still says `app` (decision 154 C).
+  const harness = typeof w.harness === 'string' ? w.harness : typeof w.app === 'string' ? w.app : undefined
+  const task = await current($, w.task, harness)
+  // The pending tasks of the harness in use: `task list` narrows itself to it (tasks I54). One page is
   // enough to say "50+": the pane names the first ones and counts the rest.
-  const tasks = app ? await run($, ['task', 'list']) : undefined
+  const tasks = harness ? await run($, ['task', 'list']) : undefined
   let pending: Pending | undefined
   if (tasks?.ok && Array.isArray(tasks.value?.tasks)) {
     const others = (tasks.value.tasks as any[]).filter(t => t && t.id !== task?.id)
@@ -385,6 +403,13 @@ async function refresh($: EngineInterface) {
     const moved = await factory($, 'activity', { limit: 10 }).catch(() => undefined)
     if (moved?.ok) activity = activityLines(moved.value, new Date())
   }
+  // What the role in use works on, as its harness declares it (decision 155); nothing when it fails.
+  const role = typeof w.role === 'string' ? w.role : undefined
+  let pane: RolePane | undefined
+  if (role) {
+    const read = await run($, ['role', 'pane']).catch(() => undefined)
+    if (read?.ok) pane = paneOf(read.value)
+  }
   const next: View = {
     kind: 'up',
     at: clock(),
@@ -392,11 +417,13 @@ async function refresh($: EngineInterface) {
     company: (await named($, w.company)) ?? { id: '?' },
     department: await named($, w.department),
     roles,
+    role,
     readOnly: w.readOnly === true,
-    app,
+    harness,
     pending,
     task,
     activity,
+    pane,
     identity,
     supervisors: Array.isArray(w.supervisors) ? w.supervisors.filter((p: any) => typeof p?.id === 'string').map((p: any): Named => ({ id: p.id, name: typeof p.name === 'string' ? p.name : undefined })) : [],
   }
@@ -411,7 +438,7 @@ async function refresh($: EngineInterface) {
  * closed or gone); `{ id, error }` could not be read. Open subtasks are looked at only when it has
  * some, to say whether it is blocked or waits for a person.
  */
-async function current($: EngineInterface, t: any, app: string | undefined): Promise<Current | undefined> {
+async function current($: EngineInterface, t: any, harness: string | undefined): Promise<Current | undefined> {
   if (!t || typeof t !== 'object' || typeof t.id !== 'string') return undefined
   if (typeof t.error === 'string') return { id: t.id, key: t.id, title: `no se pudo leer: ${t.error}`, state: 'error' }
   let open: Subtask[] = []
@@ -420,7 +447,7 @@ async function current($: EngineInterface, t: any, app: string | undefined): Pro
     if (listed.ok && Array.isArray(listed.value?.tasks)) open = listed.value.tasks
   }
   const type = typeof t.type === 'string' ? t.type : undefined
-  const owner = typeof t.app === 'string' ? t.app : app
+  const owner = typeof t.harness === 'string' ? t.harness : typeof t.app === 'string' ? t.app : harness
   const title = typeof t.data?.title === 'string' && t.data.title.trim() ? t.data.title.trim() : undefined
   // A factory delivery says where it is: read from the factory, the same key.
   let progress: Progress | undefined
@@ -530,7 +557,7 @@ async function devOpen($: EngineInterface, key: string, live: boolean): Promise<
   const lines = [
     `Delivery ${key} is claimed (${mode}) and pinned. Its worktree is ${worktree}, on the branch ${branch}.`,
     `Write only inside that worktree: the plugin refuses writes elsewhere until /dev close or /deliver ${key}.`,
-    `Read its PRD and SPEC with \`benkei app call deliveries-get '{"delivery":"${key}"}' --json\`; the paths and the tests of each module are in benkei.target.json.`,
+    `Read its PRD and SPEC with \`benkei harness call deliveries-get '{"delivery":"${key}"}' --json\`; the paths and the tests of each module are in benkei.target.json.`,
     `Commit there. When the tests are green, /deliver ${key} takes it back to the pipeline.`,
   ]
   if (live) {
@@ -843,7 +870,8 @@ export const register: Register = on => {
         {row('permisos', v.readOnly
           ? <Text color={C.ok}>lee</Text>
           : <Text><Text color={C.ok}>lee</Text><Text color={C.muted}> · </Text><Text color={C.warn}>escribe</Text></Text>)}
-        {row('app', v.app ? `▶ ${v.app}` : 'ninguna', v.app ? C.accent : C.muted)}
+        {row('harness', v.harness ? `▶ ${v.harness}` : 'ninguno', v.harness ? C.accent : C.muted)}
+        {v.role ? row('rol', v.role, C.accent) : null}
       </Box>,
     )
 
@@ -884,11 +912,11 @@ export const register: Register = on => {
       )
     }
 
-    // The next pending tasks of the app in use, by key; none without an app.
+    // The next pending tasks of the harness in use, by key; none without a harness.
     const pend = v.pending
     const shown = pend?.keys.length ?? 0
     const more = pend ? pend.total.endsWith('+') || Number(pend.total) > shown : false
-    const pending = v.app && pend
+    const pending = v.harness && pend
       ? section(
           <Box flexDirection="column">
             <Box flexDirection="row" justifyContent="space-between">
@@ -915,9 +943,27 @@ export const register: Register = on => {
         )
       : null
 
+    // What the role in use works on: its pane, each line a label and its value on the right.
+    const rp = v.pane
+    const rolePane = rp
+      ? section(
+          <Box flexDirection="column">
+            {title(rp.title.toUpperCase())}
+            {rp.lines.length === 0 ? <Text color={C.muted}>nada</Text> : null}
+            {rp.lines.map(l => (
+              <Box flexDirection="row" justifyContent="space-between">
+                <Box flexShrink={1}><Text color={C.muted} wrap="truncate-end">{l.label}</Text></Box>
+                <Box flexShrink={0} paddingLeft={1}><Text color={C.value}>{l.value}</Text></Box>
+              </Box>
+            ))}
+          </Box>,
+        )
+      : null
+
     return frame(
       <Box flexDirection="column">
         {agent}
+        {rolePane}
         {task}
         {pending}
         {moved}

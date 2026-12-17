@@ -3,14 +3,14 @@
 Decision 93. It brings a Benkei 2.0 tenant into any Claude Code session, in any folder:
 
 - **the skill `benkei`** ([`skills/benkei/SKILL.md`](skills/benkei/SKILL.md)): how to drive the
-  `benkei` command line — identities, memory, documents, tasks, the app in use and its functions —
+  `benkei` command line — identities, memory, documents, tasks, the harness in use and its functions —
   always asking the person before accepting anything for them;
-- **one skill per app** (`skills/<app>/SKILL.md`: factory, finance, sales, purchasing, transport,
+- **one skill per harness** (`skills/<harness>/SKILL.md`: factory, finance, sales, purchasing, transport,
   laboratory, customers, health): its functions, which ones need a yes, which ones only a person
   runs, its processes and its error codes. Claude picks the one the person's words call for;
 - **a pane on the right** that shows who `benkei` works as (agent or person), the company, the
-  department, whether the key writes, the app in use, the task in course (`benkei task use`) with
-  its state, the next three pending tasks of the app and, for a key with a factory role, the last
+  department, whether the key writes, the harness in use, the role in use (in a session started in a role: `benkei pm`), the task in course (`benkei task use`) with
+  its state, what the role in use works on (its pane: `benkei role pane`, decision 155), the next three pending tasks of the harness and, for a key with a factory role, the last
   moves of the factory's agents (its `activity`), or why it cannot connect. It refreshes after every Bash call that runs `benkei`; `/benkei:panel` opens and
   refreshes it.
 - **local work** (factory-pipeline §5): `/dev <key>` claims a delivery, opens `worktrees/<key>` on
@@ -32,17 +32,17 @@ claude plugin install benkei@benkei
 `benkei` must be on the `PATH` of the shell that starts Claude Code:
 `export PATH=<repo>/target/debug:$PATH`, best in `~/.bashrc`.
 
-## The app skills
+## The harness skills
 
-Each app keeps its skill next to its code, in `apps/<app>/skills/<app>/SKILL.md`. Claude Code reads a
+Each harness keeps its skill next to its code, in `harnesses/<harness>/skills/<harness>/SKILL.md`. Claude Code reads a
 plugin's skills only from `plugin/skills/` and does not follow symlinks there (an installed plugin is
-also copied to a cache), so they are **copied in**: after changing an app's skill, run
+also copied to a cache), so they are **copied in**: after changing a harness's skill, run
 `bun plugin/scripts/sync-skills.ts` from the repository root and commit both.
 
 ## Test
 
 ```bash
-bun plugin/scripts/sync-skills.ts --check   # the copies of the app skills are up to date
+bun plugin/scripts/sync-skills.ts --check   # the copies of the harness skills are up to date
 claude plugin validate plugin
 claude plugin test plugin
 ```
@@ -58,8 +58,8 @@ claude plugin test plugin
 | `hooks/local.test.ts`, `hooks/dev.test.tsx` | their tests |
 | `types/index.d.ts` | what the pane keeps (`benkei.view`) |
 | `skills/benkei/SKILL.md` | the skill (it was `crates/cli/skill/SKILL.md`) |
-| `skills/<app>/` | **generated**: a copy of `apps/<app>/skills/<app>/`; edit the app's, never this one |
-| `scripts/sync-skills.ts` | copies the app skills in (`--check`: fails if a copy is stale or extra) |
+| `skills/<harness>/` | **generated**: a copy of `harnesses/<harness>/skills/<harness>/`; edit the harness's, never this one |
+| `scripts/sync-skills.ts` | copies the harness skills in (`--check`: fails if a copy is stale or extra) |
 
 The marketplace that lists it is [`../.claude-plugin/marketplace.json`](../.claude-plugin/marketplace.json).
 
@@ -67,4 +67,4 @@ The marketplace that lists it is [`../.claude-plugin/marketplace.json`](../.clau
 
 To work for one company from a folder with no code, `bun bin/company-folder.ts ~/Benkei/context
 --company "Northwind S.L."` writes a `CLAUDE.md` (Claude as the project manager), enables this plugin
-for the folder and sets the app in use. See [`../company-folder/README.md`](../company-folder/README.md).
+for the folder and sets the harness in use. See [`../company-folder/README.md`](../company-folder/README.md).

@@ -24,7 +24,7 @@ function world(servedBy: 'executor' | 'local') {
   const answer = (argv: readonly string[]) => {
     calls.push([...argv])
     const [bin, ...rest] = argv
-    if (bin === 'benkei' && rest[0] === 'app' && rest[1] === 'call') {
+    if (bin === 'benkei' && rest[0] === 'harness' && rest[1] === 'call') {
       const fn = rest[2] as string
       const args = JSON.parse(rest[3] as string)
       factory.push({ fn, args })

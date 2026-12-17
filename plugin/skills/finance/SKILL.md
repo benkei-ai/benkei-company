@@ -21,6 +21,12 @@ benkei app use finance        # without it the functions below do not exist
 
 `cannot reach the gate` (exit 3): the host is stopped. Tell the person; do not start it.
 
+**Sections (decisions 135 and 136).** This skill is for a session that holds a person's role
+(`finance.accountant`), which reaches every function below. A session that works in one **section**
+(`benkei role use finance.<section>`: `invoices`, `bank`, `payroll`, `month_close`, `notices`, `load`,
+`coordinator`, `improve`) reaches only that section's functions and follows its own skill,
+`skills/<section>/SKILL.md`. `FORBIDDEN` on a function means the role in use does not have it: say so.
+
 Every function is `benkei app call <function> '<json>' --json`. **Amounts come in cents**
 (`1836581` is 18,365.81 EUR): always show them in euros.
 
@@ -48,7 +54,7 @@ Writes **inside Benkei only** (say what you will run and wait for a yes, as the 
 | `entry-answer` | `{id, answer: approve\|reject, note?}` | a person answers an invoice proposal; approving one with a blocking flag needs a `note`. Approving only marks it |
 | `notification-reply` | `{message, regulations?, instructions?}` | a **draft** reply for a person; cites **only** the `regulations` given (title, article, link); never sends |
 | `reply-answer` | `{id, answer: discard\|sent, note?}` | the person closes a draft; `sent` only records that they sent it themselves |
-| `ledger-set`, `load-start`, `load-step` | see `apps/finance/README.md` | configure the ledger and run the load, one batch at a time |
+| `ledger-set`, `load-start`, `load-step` | see `harnesses/finance/README.md` | configure the ledger and run the load, one batch at a time |
 | `load-review` | `{}` | opens or closes the `review-load` task so that it says what the load waits for now (app 0.2.0; the load does it by itself, this is for a load that was already there) |
 
 Payroll, advances and the processes (newer versions of the app; if a function below does not exist,
@@ -81,7 +87,7 @@ load predates it: run `load-review` once.
 ## Processes: a task is the process, its subtasks are the steps
 
 An invoice, a loan and a month's payroll each run as **one task with a subtask per step**
-(`apps/finance/docs/processes.md`). The app does the steps it can (checks, the bank, the entries) and
+(`harnesses/finance/docs/processes.md`). The app does the steps it can (checks, the bank, the entries) and
 stops at each step that **a person** must do: approve, verify a supplier, move money, create the invoice
 in FacturaScripts by hand, offset an advance. Those subtasks are `personOnly`: **you cannot close them
 and you must not try**; say which one is open (`waitingFor`) and who holds it. After the person closes

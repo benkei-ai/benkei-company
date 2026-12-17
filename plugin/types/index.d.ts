@@ -12,18 +12,25 @@ export type View =
       company: Named
       department?: Named
       roles: string[]
+      /** The role in use (`whoami` `role`): every call is narrowed to it, as in a session started by `benkei pm`; absent when none is. */
+      role?: string
       readOnly: boolean
-      app?: string
+      harness?: string
       identity?: Named
       /** The people who answer for the agent (whoami supervisors, cli 2026-12-11). */
       supervisors?: Named[]
-      /** The pending tasks of the app in use (tasks I54), the task in course left out; absent without an app. */
+      /** The pending tasks of the harness in use (tasks I54), the task in course left out; absent without a harness. */
       pending?: Pending
       /** The task in course (`benkei task use`, read back by `whoami --json`); absent when none is set or it is closed or gone. */
       task?: Current
       /** What the factory's agents did last (`activity`), newest first; absent when it could not be read. */
       activity?: Moved[]
+      /** What the role in use works on (`benkei role pane`, decision 155); absent without a role, or when its harness declares no pane. */
+      pane?: RolePane
     }
+
+/** The pane of a role (decision 155): its title and its lines, each a label and a value, at most eight. */
+export type RolePane = { title: string; lines: { label: string; value: string }[] }
 
 /** One line of the agents' activity: when (`10:21`, or `10/12` another day) and what, in plain words. */
 export type Moved = { at: string; text: string }
@@ -59,7 +66,7 @@ export type Progress = {
   yours: boolean
 }
 
-/** The pending tasks of the app in use: the keys of the first ones and how many there are. */
+/** The pending tasks of the harness in use: the keys of the first ones and how many there are. */
 export type Pending = {
   keys: string[]
   /** How many there are: `12`, or `50+` past one page. */
