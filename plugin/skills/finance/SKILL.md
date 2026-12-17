@@ -54,6 +54,7 @@ Writes **inside Benkei only** (say what you will run and wait for a yes, as the 
 | `invoice-from-mail` | `{message}` | reads one mail and the text of its PDF attachments, extracts the invoice with a model, checks it, looks for it in FacturaScripts and keeps a **proposal**. Nothing is written in FacturaScripts. Marks the answer `untrusted` and lists the attachments **not read** |
 | `entry-answer` | `{id, answer: approve\|reject, note?}` | a person answers an invoice proposal; approving one with a blocking flag needs a `note`. Approving only marks it |
 | `notification-reply` | `{message, regulations?, instructions?}` | a **draft** reply for a person; cites **only** the `regulations` given (title, article, link); never sends |
+| `notice-open` | `{document?, text?, reference?, body?, deadline?}` (at least `document` or `text`) | opens the **case** of a tax office or social security notification that came **with no mail**: the same route and steps as a mailed one. `document`: the id `benkei doc upload` answered; `text`: what the notification says; `body`: `AEAT`, `TGSS`...; `deadline`: `YYYY-MM-DD`. A reference that is a case already joins it (`joined`) |
 | `reply-answer` | `{id, answer: discard\|sent, note?}` | the person closes a draft; `sent` only records that they sent it themselves |
 | `ledger-set`, `load-start`, `load-step` | see `harnesses/finance/README.md` | configure the ledger and run the load, one batch at a time |
 | `load-review` | `{}` | opens or closes the `review-load` task so that it says what the load waits for now (harness 0.2.0; the load does it by itself, this is for a load that was already there) |
@@ -186,10 +187,15 @@ the electronic office, and it counts as notified **10 days** after it is left th
    (kind, reference, deadline, amount in cents: a model proposes them, the accountant corrects); "appeal or
    accept" for an assessment or a penalty; the reply when one is needed; the payment (`pay-notice`, the payer
    types the amount); "is it settled?".
-2. If the person hands you the document in the chat, read it, say what it is and wait for a yes; you may
-   upload it and tell them the document id. Never close their tasks.
+2. **A notification with no mail** (the person hands you the PDF of the electronic office, or tells you what
+   it says): open its case with `notice-open`, **never a hand-made task** (`accountant-task`). Read the PDF,
+   say what it is and wait for a yes; then `benkei doc upload <file> --harness finance --json` (keep
+   `output.document.id`) and
+   `notice-open {"document":"<id>","text":"<what it says, in a few lines>","reference":"…","body":"AEAT","deadline":"YYYY-MM-DD"}`.
+   Leave out what the document does not say. From there the case runs as a mailed one (step 1): a model
+   proposes the fields from the text and the accountant confirms them. Never close their tasks.
 3. `notices {"open":true}` shows each case and its state; the answer to "what does the tax office want from
-   us?" is there. A second mail with the same reference joins its case.
+   us?" is there. A second mail, or a second `notice-open`, with the same reference joins its case.
 
 **Answer a notification by hand.** Only with a message the harness can read and the regulation text the person
 supplies: `notification-reply`, then show the draft; the person sends it by their own means and you

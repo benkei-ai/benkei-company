@@ -30,6 +30,11 @@ The triage of the inbox sends the mail of the tax office and the social security
 `{ message }`, and a session that already uploaded the document with `{ message, document, text? }` (`text`:
 what it read in the document, for the model that proposes the fields).
 
+**With no mail.** A notification the person hands over as a PDF (or tells) is opened with `notice-open`
+`{document?, text?, reference?, body?, deadline?}` (at least `document` or `text`): the same route, without a
+message. Its `read` opens the case from what was given (no 10 days: the document is in hand), `fetch` asks
+nobody, and every later step is the same. Never a hand-made task instead.
+
 ## The case (version 3 of the route)
 
 The mail from `notificaciones@aeat.es` (or DEHú) only says that a document waits in the electronic office;
@@ -57,6 +62,7 @@ Kinds: `information-request`, `proposed-assessment`, `assessment`, `enforcement-
 | `notification-reply` `{message, regulations?, instructions?}` | a message of the inbox is a notification that needs an answer: a model drafts the reply, citing **only** the `regulations` given (title, article, link) |
 | `replies` `{status?, message?}` | the drafts and what became of each |
 | `notices` `{open?, limit?, cursor?}` | the cases, the nearest deadline first: body, reference, kind, deadline, amount, documents, mails, state |
+| `notice-open` `{document?, text?, reference?, body?, deadline?}` | a notification that came with no mail: `document` is the id `benkei doc upload <file> --harness finance --json` answered, `text` what it says; it opens the case, or joins the case of that reference |
 | `ledger-get` `{}` | the company's ledger |
 
 ## Never
