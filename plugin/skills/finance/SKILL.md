@@ -66,13 +66,18 @@ the installed harness is older: say so, do not work around it):
 | `payroll`, `payroll-summary` | `{period?, employee?, concept?}` / `{period}` | the lines; the totals of a month |
 | `advance-add` | `{entries:[{employee, day, kind, direction: to-employee\|from-employee, amount, period?, reference?, note?}]}` | one money movement between the company and an employee. `to-employee`: they owe more; `from-employee`: they owe less |
 | `advances`, `advances-balance` | `{employee?, kind?, from?, to?}` / `{employee?, asOf?}` | the entries; who owes whom (positive: the employee owes the company) |
-| `invoice-process-start` | `{entry}` | starts the process of an incoming invoice from an **approved** entry (`entry-answer`) |
-| `invoice-process-advance`, `invoice-process`, `invoice-processes` | `{key}` / `{key}` / `{open?}` | run it again after a person closed a subtask or to look at the bank; the process with its steps; the list |
-| `loan-process-start` | `{employee, direction, amount, kind?, day?, plan?:[{due, amount}]}` | a loan or an advance (`to-employee`: the company lends; `from-employee`: they lend to it) |
-| `loan-process-repay` | `{key, day, amount, kind?, period?, reference?}` | a repayment or a payslip `offset`, tied to the loan |
-| `loan-process-advance`, `loan-process`, `loan-processes` | `{key}` / `{key}` / `{open?}` | as above |
-| `payroll-month-start` | `{period}` | the process of a month's payroll |
-| `payroll-month-advance`, `payroll-month`, `payroll-months` | `{key:"payroll-YYYY-MM"}` / same / `{open?}` | as above |
+| `invoice-process-start` | `{entry, accepted}` | starts the process of an incoming invoice from an **approved** entry (`entry-answer`) |
+| `invoice-process-advance`, `invoice-process`, `invoice-processes` | `{key, accepted}` / `{key}` / `{open?}` | run it again after a person closed a subtask or to look at the bank; the process with its steps; the list |
+| `loan-process-start` | `{employee, direction, amount, kind?, day?, plan?:[{due, amount}], accepted}` | a loan or an advance (`to-employee`: the company lends; `from-employee`: they lend to it) |
+| `loan-process-repay` | `{key, day, amount, kind?, period?, reference?, accepted}` | a repayment or a payslip `offset`, tied to the loan |
+| `loan-process-advance`, `loan-process`, `loan-processes` | `{key, accepted}` / `{key}` / `{open?}` | as above |
+| `payroll-month-start` | `{period, accepted}` | the process of a month's payroll |
+| `payroll-month-advance`, `payroll-month`, `payroll-months` | `{key:"payroll-YYYY-MM", accepted}` / `{key}` / `{open?}` | as above |
+
+The `…-start`, `…-advance` and `loan-process-repay` calls open tasks in the person's name, so they carry
+`"accepted":true`: say what you will run, wait for the person's yes and only then add it. Without it the
+answer is `ACCEPTANCE_REQUIRED`: ask for the yes, never add it on your own. You may open a payment or a
+transfer, but only a person does it, on screen.
 
 ## What is pending: `benkei task list`
 
@@ -146,18 +151,18 @@ supplies: `notification-reply`, then show the draft; the person sends it by thei
 close it with `reply-answer {"answer":"sent"}`.
 
 **An invoice, start to finish.** `invoice-from-mail` -> the person approves the entry (`entry-answer`) ->
-`invoice-process-start {"entry":"<id>"}` -> tell the person which step is waiting -> after each step they
-close, `invoice-process-advance {"key":"<key>"}` -> when they have paid, advance again until the bank shows
+`invoice-process-start {"entry":"<id>","accepted":true}` -> tell the person which step is waiting -> after
+each step they close, `invoice-process-advance {"key":"<key>","accepted":true}` -> when they have paid, advance again until the bank shows
 the payment; then the process closes as `booked`.
 
 **An advance or a loan.** Agree the terms with the person (who, which way, how much, the instalments, which
-must add up) -> `loan-process-start` -> their approval and the transfer are subtasks for them ->
+must add up) -> with their yes, `loan-process-start {"employee":"<name>","direction":"to-employee","amount":100000,"kind":"loan","day":"YYYY-MM-DD","accepted":true}` -> their approval and the transfer are subtasks for them ->
 `loan-process-advance` until the bank shows the money -> every repayment, `loan-process-repay`; a payslip
 offset uses `"kind":"offset","period":"YYYY-MM"` -> it settles at zero. Show the balance with
 `advances-balance`.
 
 **A month's payroll.** Read the payslips -> after a yes, `payroll-import` -> `payroll-month-start
-{"period":"YYYY-MM"}` -> approval and the offset of any open advance are for the person ->
+{"period":"YYYY-MM","accepted":true}` -> approval and the offset of any open advance are for the person ->
 `payroll-month-advance` until every net is seen in the bank. The answer says who is missing.
 
 ## Never
