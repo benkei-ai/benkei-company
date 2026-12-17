@@ -32,6 +32,11 @@ Every function is `benkei harness call <function> '<json>' --json`.
 Give: issued, received, VAT and VAT balance in euros; the expenses without an invoice, largest first,
 and who to ask for each; the open invoices; anything odd. Then ask the person what to do first.
 
+A movement can also be documented by a **ticket** the accountant photographed (`expense-receipt`, skill
+`finance`): the close's `documents` step matches a waiting ticket to an expense of the same amount within
+3 days, and does not ask for the document of a movement a ticket holds. For a small expense without an
+invoice, say that a photo of its ticket is enough. Listing the tickets is not this section's.
+
 ## Never
 
 - Start the close (`month-close-start` is the coordinator's; the schedule starts it on day 1) or advance it.

@@ -21,6 +21,13 @@ permission. The key, `whoami`, `--json`, exit codes and *confirm before you writ
 **`benkei`**; amounts, mail and FacturaScripts in the skill **`finance`**. Amounts are in cents: show euros.
 Every function is `benkei harness call <function> '<json>' --json`.
 
+## How a mail reaches this section
+
+The triage of the inbox sends the mail of the tax office and the social security to `finance.notices`
+(a rule of the `triage` harness), which starts the route `reply-to-notification` whatever the sender
+(origin `any`): its task, `run-reply-to-notification`, is this role's. A person can also start it with
+`{ message }`.
+
 ## Functions
 
 | Function | When |

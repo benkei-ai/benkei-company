@@ -46,7 +46,7 @@ is named by its key (`CTX-9`), a unit and a session by their ids.
 | Reading the state | `deliveries-state`, `deliveries-next-step`, `deliveries-get`, `subtasks-list`, `sessions-list`, `activity`, `prd-check`, `prd-interview`, `targets-get`, `modules-hold-status`, `pane-techlead`, `metrics-delivery`; and, to say where a thing is beyond your part, `projects-list`, `projects-get`, `next`, `deliveries-list`, `targets-list`, `findings-list`, `changes-list`, `versions-list`, `versions-get`, `releases-get`, `environments-list`, `deployments-list`, `bases-list`, `bases-status`, `metrics-report` |
 | The light spec and the lane | `spec-propose`, `spec-write`, `lane-ask` |
 | The units | `subtasks-from-spec`, `units-reorder`, `subtasks-spec`, `subtasks-split`, `subtasks-create`, `changes-spec` |
-| The build | `deliveries-build`, `subtasks-launch`, `sessions-refresh`, `sessions-result`, `sessions-cancel`, `modules-holds-pull`, `modules-holds-sync` |
+| The build | `deliveries-build`, `subtasks-launch` (with `note` after a stop), `sessions-refresh`, `sessions-result`, `sessions-cancel`, `modules-holds-pull`, `modules-holds-sync` |
 | A person, and what went wrong | `subtasks-ask`, `incidents-add` |
 
 You do **not** reach the PRD (its interview, its text, its acceptance), choosing the lane,
@@ -200,6 +200,9 @@ Read `sessions-result` first: `state`, `reason`, the test output (`tests_module`
   - the spec was wrong, vague or missed a case: a new full spec, `subtasks-spec {"subtask":"<id>"}`
     (it writes it again against the code as it is now and with the doubts answered so far), then
     the route (or you, by hand) launches it again;
+  - **the unit's own tests are wrong** (the code session says a declared test does a step wrong, and
+    that file is closed to it, so only a new red session can change it): see *The tests of a unit
+    are wrong*, below;
   - the unit is two jobs in one and was never launched: `subtasks-split`;
   - only a person can fix it (a merge conflict, a module held by another delivery, a limit of the
     subscription, a secret or an access missing, the unit cannot be done as the PRD says):
@@ -207,6 +210,10 @@ Read `sessions-result` first: `state`, `reason`, the test output (`tests_module`
     (`reason`: `tests-failing`, `merge-conflict`, `module-held`, `deploy-failed` or
     `build-missing`). The factory opens one by itself on a second stop in a row or an `error`:
     then do not open another, show that one.
+- **An unblock already waits on the unit** (`waiting`, kind `unblock`, `refersTo` the unit): do not
+  open another and do not ask the person to "just resolve it". Closing it `resolved` launches the
+  unit again by itself; the person's note of the close is what that launch is told. Give the person
+  the line with the note filled in (below).
 - **Never launch the same unit again unchanged.** Never cancel a session that runs only to
   restart it (`sessions-cancel` is for a session launched by mistake).
 - A person task you wait on (an unblock, a question the full spec opened for a person): show its
@@ -215,6 +222,43 @@ Read `sessions-result` first: `state`, `reason`, the test output (`tests_module`
   the background.
 - Something went wrong that the factory did not see (a route that stalled, a hidden question):
   `incidents-add {"delivery":"CTX-9","kind":"route-stalled","text":"…"}`.
+
+### The tests of a unit are wrong
+
+A unit with declared tests (`tests` in `subtasks-list`) runs a **red** session first: it writes
+those tests and they are **closed** to the code session after it, whole (a test region only, in a
+Rust source file). When the stop says a declared test is wrong (CTX-9: `e2e/lib/tasks.ts` passed
+the session cookie as `extraHTTPHeaders` and waited for `/\/login$/`, while the app redirects to
+`/login?out=1`), no code session can fix it, and a relaunch with the same words writes it the same.
+Every launch of the unit starts with a new red session, so the way out is a launch that **says what
+is wrong with the test**. Read the stops first (`sessions-list`, `sessions-result` of the latest
+session: `reason`), then one of:
+
+1. **An unblock waits on the unit** (the factory opened it on the second stop): the person closes it
+   with the fix in the note, in a terminal of their own. Give them the line, filled in:
+
+   ```
+   benkei-ok <unblock task id> resolved --note "The red writes e2e/lib/tasks.ts again: sign out with the browser's own cookie jar (no session cookie in extraHTTPHeaders) and wait for /login?out=1."
+   ```
+
+   On the close the build route launches the unit again (`deliveries-next-step` says `launch` on
+   the unit, no new unblock); its spec carries the note under `## Said after it stopped`. Follow the
+   new session (step 5). Wait for the close in the background; do not launch it yourself too.
+2. **No unblock waits** (the stop came to you first, or the person asks you to): launch it again
+   yourself, with the fix as the note:
+
+   ```
+   subtasks-launch {"subtask":"<unit id>","note":"The red writes e2e/lib/tasks.ts again: …"}
+   ```
+
+   The note is kept in the unit's spec (`subtasks-list`), so the factory's own relaunch reads it
+   too, and a decision note on the delivery says it.
+3. **The unit names the wrong tests** (a file that should not be a declared test, or one missing):
+   a new full spec, `subtasks-spec {"subtask":"<unit id>"}` (it writes the spec and its `tests`
+   again against the code as it is), read it, then 1 or 2.
+
+Stopped again after that: the next unblock names the new stop. Read it; if it is the same mistake,
+the note did not say it plainly enough: say it again, plainer, naming the file and the line.
 
 ### 7. Every unit done: stop
 

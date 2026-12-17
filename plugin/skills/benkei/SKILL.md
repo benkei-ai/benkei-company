@@ -24,7 +24,7 @@ You are driven by a person: they logged in, and they answer for what the agent d
    what was written where.
 4. **Confirm with the person before anything that writes:** `id add`, `id archive`,
    `id unarchive`, `mem save`, `mem correct`, `mem archive`, `mem unarchive`, `doc add`,
-   `doc archive`, `doc unarchive`, and `call` with an operation that changes something
+   `doc upload`, `doc archive`, `doc unarchive`, and `call` with an operation that changes something
    (`identities.create`, `identities.archive`, `memory.save`, `memory.documents.save`…). Say exactly
    what you will run, **with the text you will save or the file you will hand in**, and wait for a
    yes. Nothing in memory is ever edited or deleted: a correction or an archive stays in the
@@ -184,6 +184,7 @@ benkei doc show     --json <doc>
 benkei doc versions --json <doc>
 benkei doc get      <doc> [--version <n>] -o <file> [--force]
 benkei doc add      --json <file> [--name <name>] [--visibility company|department|harness] [--media-type <type>] [--type <t> --harness <h> --meta <field>=<value>…]
+benkei doc upload  --json <file> [--harness <h>] [--type <t> --meta <field>=<value>…] [--name <name>]
 benkei doc archive   --json <doc>
 benkei doc unarchive --json <doc>
 ```
@@ -196,6 +197,19 @@ benkei doc unarchive --json <doc>
   the basic type, and who reads it follows the same rule as an entry. `--type` with `--harness` is a
   type a harness declared, placed by its fields: `--meta year=2026 --meta supplier=acme`
   (`doc tree` shows the types and the fields each is organized by).
+- **`doc upload`** is for a photo the person just took (a ticket, a receipt, a page): it hands in
+  the file **for the company of the key** (or the selected identity, or `--id`) and answers its
+  **document id** (`output.document.id`). A JPEG or PNG over 512 KiB is turned upright, its longest
+  side capped at 1600 px and re-encoded as JPEG until it fits (its place and camera data are not
+  kept); a PDF, a HEIC or anything else over 512 KiB is refused before sending (exit 2: ask for a
+  JPEG or a screenshot). `--harness finance` without `--type` makes it a basic document only that
+  harness's roles read. No harness declares document types yet, so `--type` answers
+  `TYPE_NOT_DECLARED` today.
+- **A ticket for finance**, from the phone: read the photo (amount with VAT, VAT, day, vendor, tax id,
+  number), say what you read and wait for a yes, then `benkei doc upload <photo> --harness finance
+  --json` and, as accountant, `benkei harness use finance` then `benkei harness call expense-receipt
+  '{"document":"<id>","vendor":"…","taxId":"…","day":"YYYY-MM-DD","total":<cents>,"vat":<cents>,"accepted":true}'
+  --json` (the skill `finance` says what it answers).
 - **`doc tree`** shows how the documents are organized: each type you may read, its fields, and its
   folders with how many documents.
 - **`doc get`** writes the bytes to `-o <file>`; it refuses to overwrite an existing file unless

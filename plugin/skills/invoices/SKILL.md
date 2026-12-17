@@ -21,6 +21,14 @@ permission. The key, `whoami`, `--json`, exit codes and *confirm before you writ
 **`benkei`**; amounts, mail and FacturaScripts in the skill **`finance`**. Amounts are in cents: show euros.
 Every function is `benkei harness call <function> '<json>' --json`.
 
+## How a mail reaches this section
+
+The triage of the inbox sends a supplier's mail to `finance.invoices` (a rule of the `triage` harness).
+From an accepted supplier it starts the route `incoming-invoice`; from a sender `finance` does not know,
+`identify-supplier`. The task of that execution is this role's (`run-incoming-invoice`,
+`run-identify-supplier`). An invoice from a sender nobody accepted waits in the inbox
+(`awaiting_identity`) until a person accepts or creates the identity.
+
 ## Functions
 
 | Function | When |

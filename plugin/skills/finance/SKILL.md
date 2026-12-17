@@ -73,8 +73,10 @@ the installed harness is older: say so, do not work around it):
 | `loan-process-advance`, `loan-process`, `loan-processes` | `{key, accepted}` / `{key}` / `{open?}` | as above |
 | `payroll-month-start` | `{period, accepted}` | the process of a month's payroll |
 | `payroll-month-advance`, `payroll-month`, `payroll-months` | `{key:"payroll-YYYY-MM", accepted}` / `{key}` / `{open?}` | as above |
+| `expense-receipt` | `{document, vendor, taxId?, number?, day, total, vat?, note?, accepted}` | a ticket the person photographed: keeps it with its document, creates it in FacturaScripts as a received invoice (or opens `create-in-facturascripts` for the person), matches it to the bank expense of the same amount within 3 days. The same `document` again changes nothing and looks again |
+| `expense-receipts` | `{state?: waiting\|matched, limit?, cursor?}` | the tickets; `waiting` ones have no bank movement yet |
 
-The `…-start`, `…-advance` and `loan-process-repay` calls open tasks in the person's name, so they carry
+The `…-start`, `…-advance`, `loan-process-repay` and `expense-receipt` calls open tasks in the person's name, so they carry
 `"accepted":true`: say what you will run, wait for the person's yes and only then add it. Without it the
 answer is `ACCEPTANCE_REQUIRED`: ask for the yes, never add it on your own. You may open a payment or a
 transfer, but only a person does it, on screen.
@@ -88,6 +90,13 @@ key `pending-proposals` ("Revisar 2 proveedores de la carga (fase 1)") while pro
 command to run. The harness closes it by itself (the last proposal answered, or phase 2 launched): do not close
 it. If the list is empty but `load-status` shows pending proposals, the installed harness is older or the
 load predates it: run `load-review` once.
+
+A glance at the whole desk is the accountant's pane, `pane-accountant` (`{}`): tasks waiting for the
+accountant (and for the approver and the payer, when the caller holds those roles and has one), invoices
+from mail to answer, the running processes, the step that has waited longest and on which role, open
+findings and load proposals to answer. It does **not** count invoices from unknown senders: finance cannot
+read those threads (inbox I10); they are in the inbox as `awaiting_identity` until a person accepts the
+identity.
 
 ## Processes: a task is the process, its subtasks are the steps
 
@@ -122,7 +131,8 @@ yes call `payroll-import`. A payslip document is private: never upload it with `
   decision for the person; accepting it is done by a person, never by you (`PERSON_ONLY`).
 - **A PDF or a photo the person hands you in the chat:** read it yourself, summarize its data
   (supplier, tax id, number, date, base, VAT, total) and compare it with `month-review` and
-  `findings`. There is no function that registers it from a file: say so.
+  `findings`. A **ticket** (a simplified invoice, a card receipt) is registered with the recipe *A
+  ticket from the phone*; a full supplier invoice still goes through the mail.
 - **There is no legal agent yet.** Never invent a regulation: pass `notification-reply` only text,
   article and link the person gave you.
 - It does not compute or file tax forms (303, 111...).
@@ -153,7 +163,24 @@ close it with `reply-answer {"answer":"sent"}`.
 **An invoice, start to finish.** `invoice-from-mail` -> the person approves the entry (`entry-answer`) ->
 `invoice-process-start {"entry":"<id>","accepted":true}` -> tell the person which step is waiting -> after
 each step they close, `invoice-process-advance {"key":"<key>","accepted":true}` -> when they have paid, advance again until the bank shows
-the payment; then the process closes as `booked`.
+the payment and FacturaScripts shows the invoice with its receipt paid; then the process closes as `booked`.
+If it waits on FacturaScripts, the process note says what is missing (an invoice made by hand, a receipt to
+mark paid there, a total that differs): tell the person, and advance again once it is fixed there.
+
+**A ticket from the phone** (decision 163, Q10 A). The person photographs a ticket in the chat.
+1. Read it: vendor, tax id (NIF/CIF) if printed, number if printed, day, total with VAT and the VAT, in
+   cents. Say what you read and wait for a yes; never guess a figure the ticket does not show (leave
+   `vat` or `taxId` out instead).
+2. `benkei doc upload <photo> --harness finance --json` (it shrinks a big JPEG or PNG; a HEIC is refused:
+   ask for a JPEG or a screenshot). Keep `output.document.id`.
+3. `benkei harness use finance`, then `expense-receipt {"document":"<id>","vendor":"…","taxId":"…","day":"YYYY-MM-DD","total":1210,"vat":210,"accepted":true}`.
+4. Tell the person what the answer says: `receipt.fsCode` (created in FacturaScripts) or `receipt.fsTask`
+   (a `create-in-facturascripts` task for them, `fsNote` says why: no tax id, the supplier is not in
+   FacturaScripts, a VAT that is no Spanish rate); `receipt.state` `matched` with `movement` (the bank
+   expense; its receipt in FacturaScripts is marked paid) or `waiting` (no expense of that amount within 3
+   days yet: the month close matches it later, or call `expense-receipt` again with the same document);
+   `supportingDocument` (the month close's question for that movement: `cancelled`, or taken off on its next
+   advance).
 
 **An advance or a loan.** Agree the terms with the person (who, which way, how much, the instalments, which
 must add up) -> with their yes, `loan-process-start {"employee":"<name>","direction":"to-employee","amount":100000,"kind":"loan","day":"YYYY-MM-DD","accepted":true}` -> their approval and the transfer are subtasks for them ->
