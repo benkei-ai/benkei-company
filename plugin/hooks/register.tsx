@@ -191,6 +191,10 @@ const ROUTES: Record<string, string> = {
   release: 'la versión',
 }
 
+/** The margin of the pane, in columns, left and right of every line. */
+const PAD_LEFT = 2
+const PAD_RIGHT = 2
+
 /** How many lines of the pane of a role are shown (boundary 4.1.0). */
 const PANE_LINES = 8
 
@@ -203,9 +207,16 @@ export function paneOf(out: any): RolePane | undefined {
   if (!pane || typeof pane.title !== 'string') return undefined
   const lines = list(pane.lines)
     .filter(l => typeof l?.label === 'string')
+    .filter(l => l.value !== 0)
     .slice(0, PANE_LINES)
-    .map(l => ({ label: String(l.label), value: typeof l.value === 'string' || typeof l.value === 'number' ? String(l.value) : '' }))
+    .map(l => ({ label: String(l.label), value: typeof l.value === 'string' || typeof l.value === 'number' ? String(l.value) : '', count: typeof l.value === 'number' }))
   return { title: pane.title, lines }
+}
+
+/** A pending task as the pane names it: its title (`data.title`), else its key. */
+export function pendingName(t: any): string {
+  const title = typeof t?.data?.title === 'string' ? t.data.title.trim().split('\n')[0]!.trim() : ''
+  return title || String(t?.key ?? t?.id ?? '?')
 }
 
 /** One event of `activity` (its `events`), in a short Spanish line; undefined when it says nothing. */
@@ -394,7 +405,7 @@ async function refresh($: EngineInterface) {
   let pending: Pending | undefined
   if (tasks?.ok && Array.isArray(tasks.value?.tasks)) {
     const others = (tasks.value.tasks as any[]).filter(t => t && t.id !== task?.id)
-    pending = { keys: others.slice(0, NEXT).map(t => String(t.key ?? t.id ?? '?')), total: `${others.length}${tasks.value.next ? '+' : ''}` }
+    pending = { names: others.slice(0, NEXT).map(pendingName), total: `${others.length}${tasks.value.next ? '+' : ''}` }
   }
   const roles: string[] = Array.isArray(w.roles) ? w.roles.filter((r: unknown): r is string => typeof r === 'string') : []
   // What the factory's agents did last: only for a key with a role of the factory; nothing when it fails.
@@ -765,8 +776,10 @@ export const register: Register = on => {
     const p = await read($, pin)
     const u = await read($, usage)
     const C = PALETTE
-    // Every line is sized to the body, so nothing runs past the right edge of the pane.
-    const width = Math.max(10, Math.floor(e.props.bodyColumns ?? 40))
+    // Every line is sized to the body less a margin on each side, so nothing touches or runs past the
+    // edges of the pane.
+    const body = Math.max(10, Math.floor(e.props.bodyColumns ?? 40))
+    const width = Math.max(6, body - PAD_LEFT - PAD_RIGHT)
     const LABEL = 11
     const rule = <Text color={C.rule} wrap="clip">{'─'.repeat(width)}</Text>
     const title = (text: string, color: string = C.muted) => <Text color={color} wrap="truncate-end">{text}</Text>
@@ -838,7 +851,7 @@ export const register: Register = on => {
         : null
 
     const frame = (children: RenderChildren) => (
-      <Box flexDirection="column" width={width} backgroundColor={C.background}>
+      <Box flexDirection="column" width={body} paddingLeft={PAD_LEFT} paddingRight={PAD_RIGHT} backgroundColor={C.background}>
         {header}
         {children}
         {pinned}
@@ -859,19 +872,23 @@ export const register: Register = on => {
       )
 
     const kind = v.actor.kind === 'external_agent' ? 'externo' : v.actor.kind === 'person' ? 'persona' : v.actor.kind
+    const supervisors = v.supervisors?.length ? v.supervisors.map(s => said(s, '?')).join(', ') : undefined
+    // Who, in one line: `claude (externo) · supervisa Alex Puig · lee+escribe`; where, in the next one:
+    // `▶ finance › accountant` (the role in use, else the harness).
+    const [roleHarness, roleName] = v.role && v.role.includes('.') ? [v.role.slice(0, v.role.indexOf('.')), v.role.slice(v.role.indexOf('.') + 1)] : [v.harness, v.role]
     const agent = section(
       <Box flexDirection="column">
-        {title('AGENTE')}
-        <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
+        <Text wrap="truncate-end">
           <Text bold color={C.text}>{said(v.actor, '?')}</Text>
-          <Text color={C.kind.color} backgroundColor={C.kind.background}>{` ${kind} `}</Text>
-        </Box>
-        {v.supervisors?.length ? row('supervisa', v.supervisors.map(s => said(s, '?')).join(', ')) : null}
-        {row('permisos', v.readOnly
-          ? <Text color={C.ok}>lee</Text>
-          : <Text><Text color={C.ok}>lee</Text><Text color={C.muted}> · </Text><Text color={C.warn}>escribe</Text></Text>)}
-        {row('harness', v.harness ? `▶ ${v.harness}` : 'ninguno', v.harness ? C.accent : C.muted)}
-        {v.role ? row('rol', v.role, C.accent) : null}
+          <Text color={C.kind.color}>{` (${kind})`}</Text>
+          {supervisors ? <Text color={C.muted}>{' · supervisa '}</Text> : null}
+          {supervisors ? <Text color={C.value}>{supervisors}</Text> : null}
+          <Text color={C.muted}>{' · '}</Text>
+          {v.readOnly ? <Text color={C.ok}>lee</Text> : <Text><Text color={C.ok}>lee</Text><Text color={C.muted}>+</Text><Text color={C.warn}>escribe</Text></Text>}
+        </Text>
+        {roleHarness
+          ? <Text color={C.accent} wrap="truncate-end">{`▶ ${roleHarness}${roleName ? ` › ${roleName}` : ''}`}</Text>
+          : <Text color={C.muted}>sin harness</Text>}
       </Box>,
     )
 
@@ -912,9 +929,9 @@ export const register: Register = on => {
       )
     }
 
-    // The next pending tasks of the harness in use, by key; none without a harness.
+    // The next pending tasks of the harness in use, by title; none without a harness.
     const pend = v.pending
-    const shown = pend?.keys.length ?? 0
+    const shown = pend?.names.length ?? 0
     const more = pend ? pend.total.endsWith('+') || Number(pend.total) > shown : false
     const pending = v.harness && pend
       ? section(
@@ -924,8 +941,8 @@ export const register: Register = on => {
               {more ? <Box flexShrink={0} paddingLeft={1}><Text color={C.muted}>{`${shown} de ${pend.total}`}</Text></Box> : null}
             </Box>
             {shown === 0 ? <Text color={C.muted}>ninguna</Text> : null}
-            {pend.keys.map((key, i) => (
-              <Text color={C.muted} wrap="truncate-end"><Text color={C.rule}>{`${i + 1} `}</Text>{key}</Text>
+            {pend.names.map((name, i) => (
+              <Text color={C.value} wrap="truncate-end"><Text color={C.rule}>{`${i + 1} `}</Text>{name}</Text>
             ))}
           </Box>,
         )
@@ -943,19 +960,31 @@ export const register: Register = on => {
         )
       : null
 
-    // What the role in use works on: its pane, each line a label and its value on the right.
+    // What the role in use works on: its pane. A count is a label and its number on the right; a text
+    // is the label and its value after it, on the next line when both do not fit.
     const rp = v.pane
+    const paneLine = (l: { label: string; value: string; count: boolean }) =>
+      l.count
+        ? (
+            <Box flexDirection="row" justifyContent="space-between">
+              <Box flexShrink={1}><Text color={C.muted} wrap="truncate-end">{l.label}</Text></Box>
+              <Box flexShrink={0} paddingLeft={1}><Text color={C.value}>{l.value}</Text></Box>
+            </Box>
+          )
+        : l.label.length + 2 + l.value.length <= width
+          ? <Text wrap="truncate-end"><Text color={C.text}>{l.label}</Text><Text color={C.muted}>{`  ${l.value}`}</Text></Text>
+          : (
+              <Box flexDirection="column">
+                <Text color={C.text} wrap="truncate-end">{l.label}</Text>
+                <Text color={C.muted} wrap="truncate-end">{`  ${l.value}`}</Text>
+              </Box>
+            )
     const rolePane = rp
       ? section(
           <Box flexDirection="column">
             {title(rp.title.toUpperCase())}
-            {rp.lines.length === 0 ? <Text color={C.muted}>nada</Text> : null}
-            {rp.lines.map(l => (
-              <Box flexDirection="row" justifyContent="space-between">
-                <Box flexShrink={1}><Text color={C.muted} wrap="truncate-end">{l.label}</Text></Box>
-                <Box flexShrink={0} paddingLeft={1}><Text color={C.value}>{l.value}</Text></Box>
-              </Box>
-            ))}
+            {rp.lines.length === 0 ? <Text color={C.muted}>nada pendiente</Text> : null}
+            {rp.lines.map(paneLine)}
           </Box>,
         )
       : null

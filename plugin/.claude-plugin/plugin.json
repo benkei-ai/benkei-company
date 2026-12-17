@@ -1,6 +1,6 @@
 {
   "name": "benkei",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Work with a Benkei 2.0 tenant from Claude Code: the benkei skill, one skill per harness (factory, finance, sales, purchasing, transport, laboratory, customers, health), and a pane that shows who you are working as, the company, the identity and the harness in use; /dev and /deliver to work a delivery locally, with a write guard.",
   "author": {
     "name": "Benkei"

@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { activityLines, paneOf, progressOf } from './register'
+import { activityLines, paneOf, pendingName, progressOf } from './register'
 
 const PANE = {
   plugin: 'benkei',
@@ -24,8 +24,9 @@ type El = { type: string; props?: Record<string, unknown>; children?: unknown[] 
 
 /**
  * A rough terminal drawing of what the hook built: a column Box stacks its children, a row Box
- * sets them side by side (`space-between` pushed to the Box's width), a Text joins its strings.
- * It does not wrap: a line longer than the pane shows up as one.
+ * sets them side by side (`space-between` pushed to the Box's width less its padding), a Text joins
+ * its strings, cut with `…` at the width it is given when it truncates (`wrap="truncate-end"`). It
+ * does not wrap: any other line longer than the pane shows up as one.
  */
 function draw(node: unknown, width: number): string[] {
   if (node === null || node === undefined || node === false || node === true) return []
@@ -33,12 +34,17 @@ function draw(node: unknown, width: number): string[] {
   if (Array.isArray(node)) return node.flatMap(n => draw(n, width))
   const el = node as El
   const kids = (el.children ?? []) as unknown[]
-  if (el.type === 'Text') return textOf(el).split('\n')
   const p = el.props ?? {}
+  if (el.type === 'Text') {
+    const lines = textOf(el).split('\n')
+    if (typeof p.wrap !== 'string' || !p.wrap.startsWith('truncate')) return lines
+    return lines.map(l => (l.length > width ? `${l.slice(0, width - 1)}…` : l))
+  }
   const w = typeof p.width === 'number' ? p.width : width
   const padX = Number(p.paddingX ?? 0) + Number(p.paddingLeft ?? 0)
+  const padRight = Number(p.paddingX ?? 0) + Number(p.paddingRight ?? 0)
   const padY = Number(p.paddingY ?? 0)
-  const inner = w - padX
+  const inner = w - padX - padRight
   let lines: string[]
   if (p.flexDirection === 'row' && p.flexWrap === 'wrap') {
     // Packed into lines as wide as the Box, as the terminal wraps a row of tags.
@@ -74,6 +80,14 @@ function draw(node: unknown, width: number): string[] {
   return [...blank, ...lines.map(l => ' '.repeat(padX) + l), ...blank]
 }
 
+/** Every line keeps two columns free on the left and two on the right of a pane `width` wide. */
+function inMargins(drawn: string[], width: number) {
+  for (const line of drawn) {
+    expect(line.length <= width - 2, `past the right margin: «${line}»`).toBe(true)
+    expect(line === '' || line.startsWith('  '), `no left margin: «${line}»`).toBe(true)
+  }
+}
+
 function textOf(node: unknown): string {
   if (typeof node === 'string' || typeof node === 'number') return String(node)
   if (Array.isArray(node)) return node.map(textOf).join('')
@@ -103,7 +117,7 @@ test('the pane names who, the company and the harness', async ($, on) => {
     expect((await ui.find({ type: 'Text', text: /Northwind/ }))?.text).toBe('Northwind S.L. › General')
     expect((await ui.find({ type: 'Text', text: /^\d\d:\d\d:\d\d$/ }))).toBeTruthy()
     expect((await ui.find({ type: 'Text', text: /^claude$/ }))?.text).toBe('claude')
-    expect((await ui.find({ type: 'Text', text: /^ externo $/ }))?.props.color).toBe('#b9a7f5')
+    expect((await ui.find({ type: 'Text', text: /^ \(externo\)$/ }))?.props.color).toBe('#b9a7f5')
     expect((await ui.find({ type: 'Text', text: /^▶ factory$/ }))?.props.color).toBe('#d97757')
     await ui.unmount()
   }
@@ -135,13 +149,16 @@ const WHO = { actor: { id: 'a1', kind: 'external_agent' }, company: 'c1', depart
 
 const show = (drawn: string[]) => (globalThis as { console?: { log: (s: string) => void } }).console?.log(`\n${drawn.join('\n')}\n`)
 
-test('the pane is drawn in sections: agent with its harness, the task in course, the next pending ones and the context', async ($, on) => {
+test('the pane is drawn in sections: the agent in two lines, the task in course, the next pending ones by title and the context', async ($, on) => {
   on('command.register', () => ({ value: { command: 'panel' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200000, tokens: 84000, percent: 42 }, rateLimits: [] } }) as never)
   const created = new Date(Date.now() - 7 * 60_000 - 5_000).toISOString()
   const inCourse = task('t-1', 'TSK-1042', { status: 'claimed', created, data: { title: 'Conciliar extracto bancario noviembre' } })
-  const listed = [inCourse, ...['TSK-1043', 'TSK-1047', 'TSK-1051', 'TSK-1052', 'TSK-1058'].map((key, i) => task(`t-${i + 2}`, key))]
+  const listed = [
+    inCourse,
+    ...['TSK-1043', 'TSK-1047', 'TSK-1051', 'TSK-1052', 'TSK-1058'].map((key, i) => task(`t-${i + 2}`, key, key === 'TSK-1043' ? { data: { title: 'Factura Anthropic' } } : {})),
+  ]
   on('process.run', (_, e) => {
     const args = e.argv.slice(1, -1)
     if (args[0] === 'whoami') return ok({ ...WHO, harness: 'finance', task: inCourse })
@@ -153,13 +170,18 @@ test('the pane is drawn in sections: agent with its harness, the task in course,
   await $.command.run({ command: 'panel', args: '' } as never)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  for (const title of ['AGENTE', 'TAREA EN CURSO', 'PENDIENTES']) expect((await ui.find({ type: 'Text', text: title }))?.text).toBe(title)
+  for (const title of ['TAREA EN CURSO', 'PENDIENTES']) expect((await ui.find({ type: 'Text', text: title }))?.text).toBe(title)
+  // The agent is two lines, with no title and no labels.
+  expect(await ui.find({ type: 'Text', text: 'AGENTE' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /^(supervisa|permisos|harness|rol)$/ })).toBeUndefined()
   // Roles and identity are no longer sections.
   expect(await ui.find({ type: 'Text', text: /^ROLES/ })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /IDENTIDAD|identidad/ })).toBeUndefined()
 
-  expect((await ui.find({ type: 'Text', text: /Jane Roe/ }))?.text).toBe('Jane Roe')
-  expect((await ui.find({ type: 'Text', text: /^lee/ }))?.text).toBe('lee · escribe')
+  expect((await ui.find({ type: 'Text', text: /^claude \(externo\)/ }))?.text).toBe('claude (externo) · supervisa Jane Roe · lee+escribe')
+  expect((await ui.find({ type: 'Text', text: /^claude \(externo\)/ }))?.props.wrap).toBe('truncate-end')
+  expect((await ui.find({ type: 'Text', text: /^Jane Roe$/ }))).toBeTruthy()
+  expect((await ui.find({ type: 'Text', text: /^lee/ }))?.text).toBe('lee+escribe')
   expect((await ui.find({ type: 'Text', text: /^▶ finance$/ }))?.props.color).toBe('#d97757')
 
   // The task in course: its key in bold, a blue pill, its title, its process and when it started.
@@ -173,23 +195,27 @@ test('the pane is drawn in sections: agent with its harness, the task in course,
   // The coral bar runs down the task in course, one mark per line.
   expect((await ui.find({ type: 'Text', text: /^▎/ }))?.props.color).toBe('#d97757')
 
-  // The next three, by key and in grey; the one in course is not pending; "3 de 5".
+  // The next three, by title (by key without one); the one in course is not pending; "3 de 5".
   expect((await ui.find({ type: 'Text', text: '3 de 5' }))?.props.color).toBe('#6e7681')
-  for (const k of ['TSK-1043', 'TSK-1047', 'TSK-1051']) expect((await ui.find({ type: 'Text', text: new RegExp(`${k}$`) }))?.props.color).toBe('#6e7681')
+  expect((await ui.find({ type: 'Text', text: /Factura Anthropic$/ }))?.props.color).toBe('#c9d1d9')
+  expect(await ui.find({ type: 'Text', text: /TSK-1043/ })).toBeUndefined()
+  for (const k of ['TSK-1047', 'TSK-1051']) expect((await ui.find({ type: 'Text', text: new RegExp(`${k}$`) }))?.props.color).toBe('#c9d1d9')
   expect(await ui.find({ type: 'Text', text: /TSK-1052/ })).toBeUndefined()
   expect((await ui.findAll({ type: 'Text', text: /TSK-1042/ })).length).toBe(1)
 
   expect((await ui.find({ type: 'Text', text: /^42%$/ }))?.props.color).toBe('#3fb950')
   const bar = await ui.find({ type: 'Text', text: /^━+$/ })
-  expect(bar?.text).toBe('━'.repeat(40))
-  expect(textOf((bar?.children ?? [])[0])).toBe('━'.repeat(17))
+  // The bar fills the pane less its margins: 36 of 40 columns, 42 % of them.
+  expect(bar?.text).toBe('━'.repeat(36))
+  expect(textOf((bar?.children ?? [])[0])).toBe('━'.repeat(15))
   expect((await ui.find({ type: 'Text', text: /84k de 200k/ }))?.text).toBe('84k de 200k tokens')
 
   const drawn = draw(await ui.drawn(), 40)
   show(drawn)
-  for (const line of drawn) expect(line.length <= 40, `wider than the pane: «${line}»`).toBe(true)
-  expect(drawn).toContain('▎ TSK-1042                    ◐ en curso')
-  expect(drawn).toContain('1 TSK-1043')
+  inMargins(drawn, 40)
+  expect(drawn.some(l => /^  ▎ TSK-1042 +◐ en curso$/.test(l)), 'the task in course, in the margins').toBe(true)
+  expect(drawn).toContain('  1 Factura Anthropic')
+  expect(drawn).toContain('  2 TSK-1047')
   await ui.unmount()
 })
 
@@ -209,7 +235,7 @@ test('without a task the section says so in grey, and without a harness there ar
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect((await ui.find({ type: 'Text', text: /Northwind/ }))?.text).toBe('Northwind S.L.')
-  expect((await ui.find({ type: 'Text', text: 'ninguno' }))?.props.color).toBe('#6e7681')
+  expect((await ui.find({ type: 'Text', text: 'sin harness' }))?.props.color).toBe('#6e7681')
   expect(await ui.find({ type: 'Text', text: /^▶/ })).toBeUndefined()
   expect((await ui.find({ type: 'Text', text: 'TAREA EN CURSO' }))).toBeTruthy()
   expect((await ui.find({ type: 'Text', text: 'sin tarea' }))?.props.color).toBe('#6e7681')
@@ -219,10 +245,10 @@ test('without a task the section says so in grey, and without a harness there ar
   expect((await ui.find({ type: 'Text', text: 'sin medir' }))).toBeTruthy()
   const track = await ui.find({ type: 'Text', text: /^━+$/ })
   expect(textOf((track?.children ?? [])[0])).toBe('')
-  expect(textOf((track?.children ?? [])[1])).toBe('━'.repeat(40))
+  expect(textOf((track?.children ?? [])[1])).toBe('━'.repeat(36))
   const drawn = draw(await ui.drawn(), 40)
   show(drawn)
-  for (const line of drawn) expect(line.length <= 40, `wider than the pane: «${line}»`).toBe(true)
+  inMargins(drawn, 40)
   await ui.unmount()
 })
 
@@ -283,8 +309,7 @@ test('a session in a role (benkei pm) shows the role in use, in the pane and in 
 
   await $.command.run({ command: 'panel', args: '' } as never)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text', text: /^factory\.pm$/ }))?.props.color).toBe('#d97757')
-  expect((await ui.find({ type: 'Text', text: /^rol$/ }))?.text).toBe('rol')
+  expect((await ui.find({ type: 'Text', text: /^▶ factory › pm$/ }))?.props.color).toBe('#d97757')
   await ui.unmount()
 
   const who = (await $.prompt.compose({ model: 'm', promptModel: 'm', surfaces: ['terminal'], tools: [], outputStyle: null, traits: [] })).sections.find(s => s.id === 'benkei:who')
@@ -446,16 +471,23 @@ for (const [name, answer] of [['with activity', 'ok'], ['when activity fails', '
 
 test('paneOf keeps the title and at most eight lines of the pane of the role (decision 155)', () => {
   const lines = Array.from({ length: 10 }, (_, i) => ({ label: `l${i}`, value: i }))
+  // A line that counts zero is left out (l0); a number is a count, drawn on the right.
   expect(paneOf({ role: 'finance.accountant', pane: { title: 'Proposals and findings', function: 'pane-accountant', lines } })).toEqual({
     title: 'Proposals and findings',
-    lines: lines.slice(0, 8).map(l => ({ label: l.label, value: String(l.value) })),
+    lines: lines.slice(1, 9).map(l => ({ label: l.label, value: String(l.value), count: true })),
   })
   expect(paneOf({ role: 'factory.pm', pane: { title: 'Waiting on a person', lines: [{ label: 'CTX-9', value: 'Pending count' }, { value: 1 }, { label: 'x', value: { no: 1 } }] } })?.lines).toEqual([
-    { label: 'CTX-9', value: 'Pending count' },
-    { label: 'x', value: '' },
+    { label: 'CTX-9', value: 'Pending count', count: false },
+    { label: 'x', value: '', count: false },
   ])
   expect(paneOf({ role: 'factory.qa', pane: null })).toBeUndefined()
   expect(paneOf(undefined)).toBeUndefined()
+})
+
+test('pendingName says a pending task by its title, by its key without one', () => {
+  expect(pendingName({ key: 'FIN-3', data: { title: '  Create the invoice A-0004 of Acme in FacturaScripts\nmore' } })).toBe('Create the invoice A-0004 of Acme in FacturaScripts')
+  expect(pendingName({ key: 'IE42|2d8d|2026-12-11|18000:create-in-facturascripts', data: { title: ' ' } })).toBe('IE42|2d8d|2026-12-11|18000:create-in-facturascripts')
+  expect(pendingName({ id: 't-1' })).toBe('t-1')
 })
 
 test('in a role whose harness declares a pane, the pane shows it under the agent', async ($, on) => {
@@ -468,7 +500,14 @@ test('in a role whose harness declares a pane, the pane shows it under the agent
     asked.push(args)
     if (args[0] === 'whoami') return ok({ ...WHO, role: 'finance.accountant', harness: 'finance', task: null })
     if (args[0] === 'role' && args[1] === 'pane')
-      return ok({ role: 'finance.accountant', pane: { title: 'Proposals and findings', function: 'pane-accountant', lines: [{ label: 'Proposals to answer', value: 3 }, { label: 'Findings', value: 175 }] } })
+      return ok({
+        role: 'finance.accountant',
+        pane: {
+          title: 'Proposals and findings',
+          function: 'pane-accountant',
+          lines: [{ label: 'Tareas para ti', value: 0 }, { label: 'Anthropic · 180,00 €', value: 'espera: aprobar · desde 17/12' }, { label: 'Proposals to answer', value: 3 }, { label: 'Findings', value: 175 }],
+        },
+      })
     if (args[0] === 'id' && args.length === 2) return fail('benkei: no identity is selected')
     if (args[0] === 'task') return ok({ tasks: [] })
     return fail('unknown')
@@ -478,6 +517,13 @@ test('in a role whose harness declares a pane, the pane shows it under the agent
   expect((await ui.find({ type: 'Text', text: /^PROPOSALS AND FINDINGS$/ }))?.text).toBe('PROPOSALS AND FINDINGS')
   expect((await ui.find({ type: 'Text', text: /^Findings$/ }))?.text).toBe('Findings')
   expect((await ui.find({ type: 'Text', text: /^175$/ }))?.text).toBe('175')
+  // A line that counts zero is not drawn; a text too long for one line goes under its label.
+  expect(await ui.find({ type: 'Text', text: /Tareas para ti/ })).toBeUndefined()
+  const drawn = draw(await ui.drawn(), 40)
+  show(drawn)
+  inMargins(drawn, 40)
+  expect(drawn).toContain('  Anthropic · 180,00 €')
+  expect(drawn).toContain('    espera: aprobar · desde 17/12')
   await ui.unmount()
   expect(asked.some(a => a[0] === 'role' && a[1] === 'pane')).toBe(true)
 })

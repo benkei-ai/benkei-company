@@ -8,9 +8,9 @@ Decision 93. It brings a Benkei 2.0 tenant into any Claude Code session, in any 
 - **one skill per harness** (`skills/<harness>/SKILL.md`: factory, finance, sales, purchasing, transport,
   laboratory, customers, health): its functions, which ones need a yes, which ones only a person
   runs, its processes and its error codes. Claude picks the one the person's words call for;
-- **a pane on the right** that shows who `benkei` works as (agent or person), the company, the
+- **a pane on the right** (a margin of two columns on each side) that shows who `benkei` works as (agent or person), the company, the
   department, whether the key writes, the harness in use, the role in use (in a session started in a role: `benkei pm`), the task in course (`benkei task use`) with
-  its state, what the role in use works on (its pane: `benkei role pane`, decision 155), the next three pending tasks of the harness and, for a key with a factory role, the last
+  its state, what the role in use works on (its pane: `benkei role pane`, decision 155), the next three pending tasks of the harness (by title) and, for a key with a factory role, the last
   moves of the factory's agents (its `activity`), or why it cannot connect. It refreshes after every Bash call that runs `benkei`; `/benkei:panel` opens and
   refreshes it.
 - **local work** (factory-pipeline §5): `/dev <key>` claims a delivery, opens `worktrees/<key>` on

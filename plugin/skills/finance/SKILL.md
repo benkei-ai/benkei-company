@@ -99,11 +99,13 @@ command to run. The harness closes it by itself (the last proposal answered, or 
 it. If the list is empty but `load-status` shows pending proposals, the installed harness is older or the
 load predates it: run `load-review` once.
 
-A glance at the whole desk is the accountant's pane, `pane-accountant` (`{}`): tasks waiting for the
-accountant (and for the approver and the payer, when the caller holds those roles and has one), invoices
-from mail to answer, the running processes, the step that has waited longest and on which role, open
-findings nobody has taken yet (one in a `resolve-finding` task is among the accountant's tasks) and load proposals to answer, and the tax notices open with the nearest day one has to meet
-(`Tax notices: 2 open · nearest 2027-01-10`). It does **not** count invoices from unknown senders: finance cannot
+A glance at the whole desk is the accountant's pane, `pane-accountant` (`{}`), in Spanish and only the
+lines with something in them: tasks waiting for the accountant (and for the approver and the payer, when
+the caller holds those roles and has one), invoices from mail to answer, the official notifications open
+with the nearest day one has to meet (`2 abiertas · próxima fecha 10/01/2027`), one line per running
+process by supplier and amount with the step it waits on (`Anthropic · 180,00 €` / `espera: crear en
+FacturaScripts · desde 17/12`), open findings nobody has taken yet (one in a `resolve-finding` task is
+among the accountant's tasks) and load proposals to answer. It does **not** count invoices from unknown senders: finance cannot
 read those threads (inbox I10); they are in the inbox as `awaiting_identity` until a person accepts the
 identity.
 

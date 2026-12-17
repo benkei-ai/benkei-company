@@ -29,8 +29,11 @@ export type View =
       pane?: RolePane
     }
 
-/** The pane of a role (decision 155): its title and its lines, each a label and a value, at most eight. */
-export type RolePane = { title: string; lines: { label: string; value: string }[] }
+/**
+ * The pane of a role (decision 155): its title and its lines, each a label and a value, at most
+ * eight. `count`: the value was a number (drawn on the right); a line that counts zero is left out.
+ */
+export type RolePane = { title: string; lines: { label: string; value: string; count: boolean }[] }
 
 /** One line of the agents' activity: when (`10:21`, or `10/12` another day) and what, in plain words. */
 export type Moved = { at: string; text: string }
@@ -66,9 +69,9 @@ export type Progress = {
   yours: boolean
 }
 
-/** The pending tasks of the harness in use: the keys of the first ones and how many there are. */
+/** The pending tasks of the harness in use: the first ones, by title (their key without one), and how many there are. */
 export type Pending = {
-  keys: string[]
+  names: string[]
   /** How many there are: `12`, or `50+` past one page. */
   total: string
 }
