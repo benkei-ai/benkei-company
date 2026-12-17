@@ -27,7 +27,7 @@ Every function is `benkei harness call <function> '<json>' --json`.
 |---|---|
 | `bank-accounts` `{}` | which accounts the company has: id, name, IBAN, balance |
 | `bank-movements` `{account, from, to?, limit?, cursor?}` | the movements of one account, a page at a time; go on with `cursor` until `done` |
-| `findings` `{kind?}` | what the load could not match: expenses without an invoice, ambiguous movements, invoices in the mail not in FacturaScripts |
+| `findings` `{kind?, status?, month?}` | what the load or a month's review could not match: expenses without an invoice, ambiguous movements, invoices in the mail not in FacturaScripts, invoices past due and unpaid, payments whose invoice is not in the mail; each with its status (`open`, `in-task`, `resolved`, `dismissed`). Resolving or dismissing one is the accountant's, never this section's |
 | `ledger-get` `{}` | which accounts the ledger says are read, and the windows |
 
 ## Never

@@ -39,7 +39,7 @@ Reads (no confirmation needed):
 | `bank-accounts` | `{}` | accounts of the company at the bank: id, name, IBAN, balance |
 | `bank-movements` | `{account, from, to?, limit?, cursor?}` | movements, a page at a time (`cursor`, `done`) |
 | `month-review` | `{month:"YYYY-MM"}` | invoices issued and received with VAT and VAT balance; the month's movements matched to invoices (paid, ambiguous, without invoice); invoices still open |
-| `findings` | `{kind?}` e.g. `mail_invoice_not_in_fs` | invoices in the mail not in FacturaScripts, expenses without an invoice, ambiguous movements |
+| `findings` | `{kind?, status?, month?, minAmount?, maxAmount?, proposal?}` e.g. `{"status":"open"}` | invoices in the mail not in FacturaScripts, expenses without an invoice, ambiguous movements, invoices past due and unpaid (`invoice_unpaid`), payments whose invoice is not in the mail (`payment_not_in_mail`); each `open`, `in-task`, `resolved` or `dismissed` |
 | `proposals`, `proposal-get` | `{status?, kind?, level?, search?, limit?, cursor?}` / `{id}` | supplier and customer proposals with their evidence |
 | `entries`, `replies` | `{status?}` | invoice proposals from the mail; reply drafts |
 | `notices` | `{open?, limit?, cursor?}` | the cases of the notifications of the tax office and the social security, the nearest deadline first: body, reference, kind, deadline, amount, documents, mails, state |
@@ -76,8 +76,12 @@ the installed harness is older: say so, do not work around it):
 | `payroll-month-advance`, `payroll-month`, `payroll-months` | `{key:"payroll-YYYY-MM", accepted}` / `{key}` / `{open?}` | as above |
 | `expense-receipt` | `{document, vendor, taxId?, number?, day, total, vat?, note?, accepted}` | a ticket the person photographed: keeps it with its document, creates it in FacturaScripts as a received invoice (or opens `create-in-facturascripts` for the person), matches it to the bank expense of the same amount within 3 days. The same `document` again changes nothing and looks again |
 | `expense-receipts` | `{state?: waiting\|matched, limit?, cursor?}` | the tickets; `waiting` ones have no bank movement yet |
+| `finding-task` | `{id?, kind?, month?, minAmount?, maxAmount?, limit?, accepted}` | a `resolve-finding` task for the accountant: one finding, or every open one the filters give |
+| `resolve-finding` | `{id, result, invoice?, note?, accepted}` / `{id}` / `{}` | resolves a finding with a result of its kind (its task closes with it); `{id}` or `{}` only look again (a closed task, a ticket, the mail, FacturaScripts) |
+| `finding-dismiss` | `{id, reason, note?, accepted}` | the finding was wrong or needs nothing: `own-transfer`, `no-invoice-expected`, `duplicate`, `wrong`, `other` (with a note) |
+| `accountant-task` | `{title, text?, role?, person?, links?:{finding?, process?, movement?, invoice?}, key?, accepted}` | a task the accountant opens for anything they see: to `accountant` (default), `approver`, `payer`, `supervisor`, or a `person` id. The same `key` gives the open task back. Only the accountant or a supervisor may open it |
 
-The `…-start`, `…-advance`, `loan-process-repay` and `expense-receipt` calls open tasks in the person's name, so they carry
+The `…-start`, `…-advance`, `loan-process-repay`, `expense-receipt`, `finding-task`, `resolve-finding`, `finding-dismiss` and `accountant-task` calls open or close tasks in the person's name, so they carry
 `"accepted":true`: say what you will run, wait for the person's yes and only then add it. Without it the
 answer is `ACCEPTANCE_REQUIRED`: ask for the yes, never add it on your own. You may open a payment or a
 transfer, but only a person does it, on screen.
@@ -95,7 +99,7 @@ load predates it: run `load-review` once.
 A glance at the whole desk is the accountant's pane, `pane-accountant` (`{}`): tasks waiting for the
 accountant (and for the approver and the payer, when the caller holds those roles and has one), invoices
 from mail to answer, the running processes, the step that has waited longest and on which role, open
-findings and load proposals to answer, and the tax notices open with the nearest day one has to meet
+findings nobody has taken yet (one in a `resolve-finding` task is among the accountant's tasks) and load proposals to answer, and the tax notices open with the nearest day one has to meet
 (`Tax notices: 2 open · nearest 2027-01-10`). It does **not** count invoices from unknown senders: finance cannot
 read those threads (inbox I10); they are in the inbox as `awaiting_identity` until a person accepts the
 identity.
@@ -198,11 +202,26 @@ mark paid there, a total that differs): tell the person, and advance again once 
    `supportingDocument` (the month close's question for that movement: `cancelled`, or taken off on its next
    advance).
 
+**A task by hand** (decision 163, Q7 A). The person asks for something to be done that no process covers
+("call Acme about the IBAN", "ask Figma for August's invoice"). Say the title, who it goes to and what it
+links (a finding id, a process key, a movement id, an invoice), wait for a yes, then `accountant-task
+{"title":"…","text":"…","links":{"movement":"t5"},"accepted":true}`. Tell them the task id; questions for
+someone go under it as `question` subtasks (`benkei task sub <task id> …`). You never close it.
+
 **An advance or a loan.** Agree the terms with the person (who, which way, how much, the instalments, which
 must add up) -> with their yes, `loan-process-start {"employee":"<name>","direction":"to-employee","amount":100000,"kind":"loan","day":"YYYY-MM-DD","accepted":true}` -> their approval and the transfer are subtasks for them ->
 `loan-process-advance` until the bank shows the money -> every repayment, `loan-process-repay`; a payslip
 offset uses `"kind":"offset","period":"YYYY-MM"` -> it settles at zero. Show the balance with
 `advances-balance`.
+
+**Fix what the findings show.** `findings {"status":"open"}` (a kind, a month, an amount narrow it) -> show
+them in euros -> after a yes, `finding-task {"kind":"…","month":"YYYY-MM","accepted":true}` opens one task each
+for the accountant. Then, per finding, what the person says: `resolve-finding {"id":"…","result":"…","accepted":true}`
+with a result of its kind (expense or payment: `invoice-found`, `requested`, `not-needed`; invoice in the mail:
+`started` starts its invoice process, `in-facturascripts`, `not-needed`; ambiguous: `matched` with `invoice`;
+unpaid: `paid`, `requested`, `not-needed`), or `finding-dismiss {"id":"…","reason":"…","accepted":true}`. Never pick
+a result or a reason for the person. A ticket handed in, a later month review or the mail settle some by
+themselves: `resolve-finding {}` looks again at all.
 
 **A month's payroll.** Read the payslips -> after a yes, `payroll-import` -> `payroll-month-start
 {"period":"YYYY-MM","accepted":true}` -> approval and the offset of any open advance are for the person ->
