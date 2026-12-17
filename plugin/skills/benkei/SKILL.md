@@ -384,7 +384,8 @@ benkei tools --format openai            # with a role in use: only the functions
   change it (it comes from the environment of the session, `BENKEI_HARNESS` and `BENKEI_ROLE`), so do not
   run them. Load the skill your instructions name, and work with what `benkei tools` lists. To work
   in another role the person starts another session; you never start one (`benkei pm` and
-  `benkei claude` refuse inside Claude Code).
+  `benkei claude` refuse inside Claude Code). Each role's conversation is named `benkei-<role>` and
+  the next `benkei pm` (or `benkei <role>`) in that folder resumes it; `--new` starts a fresh one.
 
 ## Processes
 

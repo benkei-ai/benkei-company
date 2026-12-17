@@ -3,6 +3,8 @@
 .env.*
 # What `benkei task claim` keeps for this folder.
 claims.json
+# What `benkei` keeps for this folder: the last conversation of each role.
+.benkei/
 # Instructions only for this company, read by Claude Code and never pushed.
 CLAUDE.local.md
 # Written by Claude Code when the plugin loads.

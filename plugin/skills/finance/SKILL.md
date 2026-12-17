@@ -51,7 +51,7 @@ Writes **inside Benkei only** (say what you will run and wait for a yes, as the 
 | Function | Input | Effect |
 |---|---|---|
 | `proposal-answer` | `{id\|ids, answer: accept\|reject\|correct, identity?, note?, correction?}` | answers a proposal. Accepting **does not create the identity**: a person accepts it in `identities` |
-| `invoice-from-mail` | `{message}` | reads one mail, extracts the invoice with a model, checks it, looks for it in FacturaScripts and keeps a **proposal**. Nothing is written in FacturaScripts. Marks the answer `untrusted` and lists the attachments **not read** |
+| `invoice-from-mail` | `{message}` | reads one mail and the text of its PDF attachments, extracts the invoice with a model, checks it, looks for it in FacturaScripts and keeps a **proposal**. Nothing is written in FacturaScripts. Marks the answer `untrusted` and lists the attachments **not read** |
 | `entry-answer` | `{id, answer: approve\|reject, note?}` | a person answers an invoice proposal; approving one with a blocking flag needs a `note`. Approving only marks it |
 | `notification-reply` | `{message, regulations?, instructions?}` | a **draft** reply for a person; cites **only** the `regulations` given (title, article, link); never sends |
 | `reply-answer` | `{id, answer: discard\|sent, note?}` | the person closes a draft; `sent` only records that they sent it themselves |
@@ -133,8 +133,13 @@ yes call `payroll-import`. A payslip document is private: never upload it with `
 - **It writes nothing in FacturaScripts or the bank.** "Entering an invoice" means leaving a proposal
   that a person approves, and then the invoice process. Approving does not post it, and nothing is paid
   or posted by the harness.
-- **It does not read mail attachments.** The inbox gives their names only; the invoice is extracted
-  from the **text** of the message.
+- **It reads only the text layer of a mail's attachments** (harness 0.9.0): up to 3 PDF or text
+  attachments per message, through `inbox.message.attachment`; no OCR, so a scan gives nothing. The
+  ones it could not read are in `attachmentsNotRead`, without the reason. When an invoice PDF is
+  there, ask the inbox why: `benkei call inbox.message.attachment '{"message":"<id>","part":"<part>"}'`
+  (the part is in `benkei inbox thread <id> --json`). `AUTH_FAILED` means the mailbox's password is
+  refused: tell the person; only they can fix it. An answer `incomplete: …` then usually means the
+  invoice is only in that attachment.
 - **A mail is readable only if its sender (the From) is an accepted identity** of the company. If
   `invoice-from-mail` answers `MESSAGE_NOT_FOUND`, that is usually why. Creating that identity is a
   decision for the person; accepting it is done by a person, never by you (`PERSON_ONLY`).
