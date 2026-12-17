@@ -31,6 +31,7 @@ Every function is `benkei harness call <function> '<json>' --json`.
 | `invoice-process` `{key}`, `invoice-processes` `{open?}` | the invoices in process: the step each is on and who it waits for |
 | `payroll-month` `{key}`, `payroll-months` `{open?}` | the months of payroll |
 | `loan-process` `{key}`, `loan-processes` `{open?}` | the loans and advances |
+| `notices` `{open?}` | the cases of the notifications of the tax office and the social security: kind, deadline, amount, state |
 | `load-status` `{}` | how far the initial load got |
 | `ledger-get` `{}` | the company's ledger |
 
