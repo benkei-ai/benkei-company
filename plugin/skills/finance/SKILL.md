@@ -80,8 +80,11 @@ the installed harness is older: say so, do not work around it):
 | `resolve-finding` | `{id, result, invoice?, note?, accepted}` / `{id}` / `{}` | resolves a finding with a result of its kind (its task closes with it); `{id}` or `{}` only look again (a closed task, a ticket, the mail, FacturaScripts) |
 | `finding-dismiss` | `{id, reason, note?, accepted}` | the finding was wrong or needs nothing: `own-transfer`, `no-invoice-expected`, `duplicate`, `wrong`, `other` (with a note) |
 | `accountant-task` | `{title, text?, role?, person?, links?:{finding?, process?, movement?, invoice?}, key?, accepted}` | a task the accountant opens for anything they see: to `accountant` (default), `approver`, `payer`, `supervisor`, or a `person` id. The same `key` gives the open task back. Only the accountant or a supervisor may open it |
+| `agreement-add` | `{supplier, taxId?, bankName?, what, amount, tolerance?, periodicity: monthly\|quarterly\|yearly, method: direct-debit\|card\|transfer, iban?, from, to?, notice?, note?, key?, accepted}` | a recurring supplier agreement (cents), proposed; the approver approves it in its `approve-agreement` task |
+| `agreement-check` | `{key?}` | reads the approvals, then each period due: the charge in the bank and the invoice; a missing or different one becomes a finding, one seen later settles it |
+| `agreement-end`, `agreement`, `agreements` | `{key, to?, note?}` / `{key}` / `{state?}` | end one on a day; one with its periods; the list |
 
-The `…-start`, `…-advance`, `loan-process-repay`, `expense-receipt`, `finding-task`, `resolve-finding`, `finding-dismiss` and `accountant-task` calls open or close tasks in the person's name, so they carry
+The `…-start`, `…-advance`, `loan-process-repay`, `expense-receipt`, `finding-task`, `resolve-finding`, `finding-dismiss`, `accountant-task` and `agreement-add` calls open or close tasks in the person's name, so they carry
 `"accepted":true`: say what you will run, wait for the person's yes and only then add it. Without it the
 answer is `ACCEPTANCE_REQUIRED`: ask for the yes, never add it on your own. You may open a payment or a
 transfer, but only a person does it, on screen.
@@ -208,6 +211,15 @@ links (a finding id, a process key, a movement id, an invoice), wait for a yes, 
 {"title":"…","text":"…","links":{"movement":"t5"},"accepted":true}`. Tell them the task id; questions for
 someone go under it as `question` subtasks (`benkei task sub <task id> …`). You never close it.
 
+**A recurring agreement** (decision 163, Q8 A). Rent, software, the gestoría, insurance: agree the terms with
+the person (supplier and its tax id, what, amount in cents and a tolerance, monthly, quarterly or yearly, how it
+is paid, the IBAN, the first day and the last if any) -> with their yes, `agreement-add {…,"accepted":true}` ->
+the approver approves it in `benkei task list` -> `agreement-check {}` from then on (at the month close, or
+when asked) says for each period whether the charge and the invoice came; what is missing or different shows
+as findings (`agreement_charge_missing`, `agreement_amount_different`, `agreement_invoice_missing`), worked
+as below. A direct-debit agreement's invoices need no payment: their process waits for the charge.
+`agreement-end {"key":"…"}` when it stops.
+
 **An advance or a loan.** Agree the terms with the person (who, which way, how much, the instalments, which
 must add up) -> with their yes, `loan-process-start {"employee":"<name>","direction":"to-employee","amount":100000,"kind":"loan","day":"YYYY-MM-DD","accepted":true}` -> their approval and the transfer are subtasks for them ->
 `loan-process-advance` until the bank shows the money -> every repayment, `loan-process-repay`; a payslip
@@ -219,7 +231,8 @@ them in euros -> after a yes, `finding-task {"kind":"…","month":"YYYY-MM","acc
 for the accountant. Then, per finding, what the person says: `resolve-finding {"id":"…","result":"…","accepted":true}`
 with a result of its kind (expense or payment: `invoice-found`, `requested`, `not-needed`; invoice in the mail:
 `started` starts its invoice process, `in-facturascripts`, `not-needed`; ambiguous: `matched` with `invoice`;
-unpaid: `paid`, `requested`, `not-needed`), or `finding-dismiss {"id":"…","reason":"…","accepted":true}`. Never pick
+unpaid: `paid`, `requested`, `not-needed`; an agreement's charge missing: `paid`, `requested`, `not-needed`; its amount
+different: `requested`, `not-needed`; its invoice missing: `invoice-found`, `requested`, `not-needed`), or `finding-dismiss {"id":"…","reason":"…","accepted":true}`. Never pick
 a result or a reason for the person. A ticket handed in, a later month review or the mail settle some by
 themselves: `resolve-finding {}` looks again at all.
 
