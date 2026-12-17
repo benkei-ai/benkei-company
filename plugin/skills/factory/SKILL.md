@@ -166,10 +166,13 @@ you never close them and must not try. Say which one is open and who holds it.
 | `development-request` | `factory.owner` | `accepted`, `declined` (an agent never triages it) |
 | `factory-answer-question`, `factory-action`, `factory-unblock`, `factory-decide-finding` | `factory.decider` (a person only: the engine refuses that role to any agent) | `answered`; `done`; `resolved`; `fix`, `wrong`, `intended`, `irrelevant` |
 
-Until people can log in, the person closes one with the `benkei-ok` command (it runs `bin/as-owner.ts`
-of the Benkei repository) **in a terminal of their own**: it refuses to run inside Claude Code, also
-with `!`. Never run it, and never look for the script: write them the line, complete, with the task
-id and the result filled in:
+The person answers one in the **`task` app** (task.benkei.dev, signed in with their personal key): it
+lists every task their roles can do, waiting ones first, with one button per result and an optional
+note. Tell them it is waiting there (its title and id); that is the way. Only when they cannot use the
+app, the fallback is the `benkei-ok` command (it runs `bin/as-owner.ts` of the Benkei repository)
+**in a terminal of their own**: it refuses to run inside Claude Code, also with `!`, and asks for
+their key's passphrase each time. Never run it, and never look for the script: write them the line,
+complete, with the task id and the result filled in:
 
 ```
 benkei-ok <task> <result> [--note "..."]

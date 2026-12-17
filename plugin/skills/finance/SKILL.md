@@ -113,8 +113,13 @@ An invoice, a loan and a month's payroll each run as **one task with a subtask p
 (`harnesses/finance/docs/processes.md`). The harness does the steps it can (checks, the bank, the entries) and
 stops at each step that **a person** must do: approve, verify a supplier, move money, create the invoice
 in FacturaScripts by hand, offset an advance. Those subtasks are `personOnly`: **you cannot close them
-and you must not try**; say which one is open (`waitingFor`) and who holds it. After the person closes
-one, run the `...-advance` function again. It is safe to repeat.
+and you must not try**; say which one is open (`waitingFor`) and who holds it. The person answers it in
+the `task` app (task.benkei.dev, signed in with their personal key: one tap), never with a command you
+write for them. **An invoice moves by itself** (harness 0.10.0): `invoice-process-start` puts it on the
+route `invoice-process` (`execution` in its answer), which sleeps on the open subtask and goes on as soon
+as the person closes it; starting it again for an older open invoice puts that one on its route too. A
+loan and a payroll do not yet: after the person closes one of theirs, run the `...-advance` function
+again. Every `...-advance` is safe to repeat.
 
 - **An invoice is paid only when the bank shows it** (amount, the supplier's master IBAN and the number of
   the invoice). A person marking "paid" is `done-unconfirmed` until then. Never say "paid" before.
