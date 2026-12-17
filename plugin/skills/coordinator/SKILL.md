@@ -1,13 +1,13 @@
 ---
 name: finance-coordinator
-description: The `coordinator` section of the `finance` harness (role `finance.coordinator`) - start the month close and follow every process of the app (invoices, loans, payroll months, closes, the load). It decides nothing and does no section's work. Use it when the session works as finance.coordinator.
+description: The `coordinator` section of the `finance` harness (role `finance.coordinator`) - start the month close and follow every process of the harness (invoices, loans, payroll months, closes, the load). It decides nothing and does no section's work. Use it when the session works as finance.coordinator.
 ---
 
 # `finance.coordinator` - start and follow
 
 The coordinator of a process is its **route**: code that runs the steps in order and stops where a
 person must act (decision 137). This role is for an agent that watches those routes: it starts the
-one the app lets it start and says where each one stands and who it waits for.
+one the harness lets it start and says where each one stands and who it waits for.
 
 ## Start
 
@@ -17,10 +17,10 @@ benkei tools --json            # exactly what this role may call
 ```
 
 The role is a **section** of the `finance` harness (decisions 135 and 136): the gate lets it call
-the functions below and no other (`FORBIDDEN` before the app runs). Editing this folder gives no
+the functions below and no other (`FORBIDDEN` before the harness runs). Editing this folder gives no
 permission. The key, `whoami`, `--json`, exit codes and *confirm before you write* are in the skill
 **`benkei`**; amounts, mail and FacturaScripts in the skill **`finance`**. Amounts are in cents: show euros.
-Every function is `benkei app call <function> '<json>' --json`.
+Every function is `benkei harness call <function> '<json>' --json`.
 
 ## Functions
 
@@ -51,6 +51,6 @@ execution; you do not.
 ## How the work is judged
 
 The coordinator proposes nothing, so it gets no verdict. It is judged by the routes: none left
-waiting without the person knowing, none started twice, and every state reported as the app gives
+waiting without the person knowing, none started twice, and every state reported as the harness gives
 it. The verdicts of the sections (`invoice-fields`, `supplier-identity`, `reply-draft`,
 `src/signal.rs`) are not yours to read here; that is the `improve` section.

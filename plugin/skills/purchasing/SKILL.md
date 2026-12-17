@@ -1,13 +1,13 @@
 ---
 name: purchasing
-description: Work with the `purchasing` (Suppliers) app of one Benkei company through the `benkei` command line - list suppliers and their contacts and lead times, look up purchase orders and their status, incidents (late, damaged, wrong, missing, returns) and the drafts waiting to be sent to a supplier, check how many days a product takes, test how a supplier's mail would be classified, and start the processes of a purchase order, an incident, a supplier's mail and the daily check of late orders. Use when the person asks about a supplier, an order to a supplier, when goods will arrive, a supplier's confirmation or delay, broken or missing goods, a return, chasing a late order, or what is waiting to be sent to suppliers. It only drafts: a person approves every order and sends everything that goes to a supplier.
+description: Work with the `purchasing` (Suppliers) harness of one Benkei company through the `benkei` command line - list suppliers and their contacts and lead times, look up purchase orders and their status, incidents (late, damaged, wrong, missing, returns) and the drafts waiting to be sent to a supplier, check how many days a product takes, test how a supplier's mail would be classified, and start the processes of a purchase order, an incident, a supplier's mail and the daily check of late orders. Use when the person asks about a supplier, an order to a supplier, when goods will arrive, a supplier's confirmation or delay, broken or missing goods, a return, chasing a late order, or what is waiting to be sent to suppliers. It only drafts: a person approves every order and sends everything that goes to a supplier.
 ---
 
-# The `purchasing` app
+# The `purchasing` harness
 
 `purchasing` is the Suppliers agent of one company. This skill covers **only what is specific to the
-app**. The key, `whoami`, `--json`, exit codes, identities, tasks, processes and the rule *confirm
-before you write* are in the skill **`benkei`** (`plugin/skills/benkei/SKILL.md`; skim its "Apps",
+harness**. The key, `whoami`, `--json`, exit codes, identities, tasks, processes and the rule *confirm
+before you write* are in the skill **`benkei`** (`plugin/skills/benkei/SKILL.md`; skim its "Harnesses",
 "Processes" and "Exit codes" sections): read it first and follow it. Nothing here overrides it.
 
 **Which company you work for is decided by the key of the session, not by this skill.**
@@ -16,10 +16,10 @@ before you write* are in the skill **`benkei`** (`plugin/skills/benkei/SKILL.md`
 
 ```
 benkei whoami --json          # roles must include purchasing.buyer or purchasing.supervisor; note the company
-benkei app use purchasing     # without it the functions below do not exist
+benkei harness use purchasing     # without it the functions below do not exist
 ```
 
-Every function is `benkei app call <function> '<json>' --json`. **Prices and totals are cents**
+Every function is `benkei harness call <function> '<json>' --json`. **Prices and totals are cents**
 (`12500` is 125.00 EUR): show them in euros. Dates are `YYYY-MM-DD`.
 
 ## Functions
@@ -40,12 +40,12 @@ Reads (no confirmation needed):
 
 Writes inside Benkei (say what you will run and wait for a yes): the **starters**, below.
 
-**Person only** - the app answers `FORBIDDEN` to an agent (it checks the caller is a person). You
+**Person only** - the harness answers `FORBIDDEN` to an agent (it checks the caller is a person). You
 cannot run them. After a yes you may write the JSON input to a file and show it; then give the person
 this line to run **in their own terminal, never from Claude Code** (the host refuses inside a Claude
 Code session):
 
-`benkei-host admin --as <person> --company <company> app purchasing <function> --file <path>`
+`benkei-host admin --as <person> --company <company> harness purchasing <function> --file <path>`
 
 | Function | Input | Effect |
 |---|---|---|
@@ -56,7 +56,7 @@ Code session):
 
 ## Processes (routes)
 
-Each process is a route; its execution is a task `run-<route>` of the app. The app runs its own steps;
+Each process is a route; its execution is a task `run-<route>` of the harness. The harness runs its own steps;
 **you never call a step function** (`mail-read`, `mail-apply`, `mail-ask`, `reply-draft`,
 `send-outcome`, `order-build`, `order-decision`, `order-draft`, `confirmation-wait`, `incident-open`,
 `incident-ask`, `incident-draft`, `incident-resolve`, `overdue-find`, `chase-draft`, `overdue-ask`).

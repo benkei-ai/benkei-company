@@ -1,29 +1,29 @@
 ---
 name: customers
-description: Work with the `customers` app of one Benkei company through the `benkei` command line - look up who the customers are (status, segment, account owner, legal record), see what each customer asked and which requests still have no first reply, build and edit quotes, propose a new customer, and follow the routes that turn a customer's message into a drafted reply, a question to the account owner or a hand-off to the factory, a quote into an approved and sent offer, and an identity into an accepted customer. Use when the person asks about a customer, a customer's request or message, what is still unanswered (by owner), a quote or offer (create, change, its status, the customer accepted or rejected it), or onboarding a new customer. The agent only drafts: sending, approving and accepting are a person's.
+description: Work with the `customers` harness of one Benkei company through the `benkei` command line - look up who the customers are (status, segment, account owner, legal record), see what each customer asked and which requests still have no first reply, build and edit quotes, propose a new customer, and follow the routes that turn a customer's message into a drafted reply, a question to the account owner or a hand-off to the factory, a quote into an approved and sent offer, and an identity into an accepted customer. Use when the person asks about a customer, a customer's request or message, what is still unanswered (by owner), a quote or offer (create, change, its status, the customer accepted or rejected it), or onboarding a new customer. The agent only drafts: sending, approving and accepting are a person's.
 ---
 
-# The `customers` app
+# The `customers` harness
 
-`customers` is the customer desk of one company. This skill covers **only what is specific to the app**.
+`customers` is the customer desk of one company. This skill covers **only what is specific to the harness**.
 The key, `whoami`, `--json`, exit codes, identities, tasks and the rule *confirm before you write* are in
-the skill **`benkei`** (`plugin/skills/benkei/SKILL.md`): read it first, at least its "Apps", "Processes"
+the skill **`benkei`** (`plugin/skills/benkei/SKILL.md`): read it first, at least its "Harnesses", "Processes"
 and "Exit codes" sections. Nothing here overrides it.
 
 **Which company you work for is decided by the key of the session, not by this skill.** The same skill
-serves every company that has the app installed; their differences are configuration (`settings`,
+serves every company that has the harness installed; their differences are configuration (`settings`,
 `kind_rules`), never code.
 
 ## Start
 
 ```
 benkei whoami --json          # roles must include customers.account-manager or customers.approver; note the company
-benkei app use customers      # without it the functions below do not exist
+benkei harness use customers      # without it the functions below do not exist
 ```
 
 `cannot reach the gate` (exit 3): the host is stopped. Tell the person; do not start it.
 
-Every function is `benkei app call <function> '<json>' --json`. **Amounts come in cents** (`125000` is
+Every function is `benkei harness call <function> '<json>' --json`. **Amounts come in cents** (`125000` is
 1,250.00 EUR): always show them in euros. Customers are identities: `identity` is an identity id.
 
 ## Functions
@@ -63,7 +63,7 @@ For these, write the exact line for the person to run **in their own terminal, n
 (the host refuses inside a Claude Code session):
 
 ```
-benkei-host admin --as <person> --company <company> app customers <function> --file <path>
+benkei-host admin --as <person> --company <company> harness customers <function> --file <path>
 ```
 
 After a yes, you may write the JSON input into `<path>` and show it; the person runs the line.
@@ -96,7 +96,7 @@ is `FORBIDDEN`. The route opens a task and waits:
 Say which task is open and who holds it (`benkei routes get <id>`, `benkei task list --execution <id>`);
 **never close it or try to.** `send-reply` only records that the person sent the draft themselves.
 
-**Starting a route.** The app has **no `<route>-start` functions**: `benkei routes start` is a person's
+**Starting a route.** The harness has **no `<route>-start` functions**: `benkei routes start` is a person's
 today (`FORBIDDEN` to a key). You may `benkei routes advance <id>` an execution after a person closed a
 step; the host's worker usually does it.
 
@@ -138,7 +138,7 @@ say whose G0 question is open; if on `send-reply`, say a draft waits for the acc
 ## What it cannot do - say so plainly
 
 - **It never sends.** Replies and quotes are drafts; a person sends them by their own means and closes the
-  task. There is no inbox draft yet: drafts are rows of the app.
+  task. There is no inbox draft yet: drafts are rows of the harness.
 - It does not configure itself, accept customers or record a customer's answer to a quote: a person does.
 - A message of an identity that is not a verified, non-former customer starts no route.
 - It cannot start a quote from a request of kind `quote` by itself; a person starts the `quote` route.

@@ -1,32 +1,32 @@
 ---
 name: health
-description: Work with the `health` app of one person through the `benkei` command line - read the day (trainings, habits, weight, meals), the week against the goal and the plan, keep the exercise library, mark what was trained set by set, log pains, ratings, runs, weight, meals and habits, and run the processes that prepare a day's training, log what was done and write the weekly review. Use when the person asks what to train today, says what they trained or that something hurts, asks how the week went, wants to log their weight, a meal or a habit, or wants to change their goal, instructions or exercises. Private data of one person; it sends nothing out.
+description: Work with the `health` harness of one person through the `benkei` command line - read the day (trainings, habits, weight, meals), the week against the goal and the plan, keep the exercise library, mark what was trained set by set, log pains, ratings, runs, weight, meals and habits, and run the processes that prepare a day's training, log what was done and write the weekly review. Use when the person asks what to train today, says what they trained or that something hurts, asks how the week went, wants to log their weight, a meal or a habit, or wants to change their goal, instructions or exercises. Private data of one person; it sends nothing out.
 ---
 
-# The `health` app
+# The `health` harness
 
 `health` keeps **one person's** trainings, exercise library, weight, meals and habits. This skill covers
-**only what is specific to the app**. The key, `whoami`, `--json`, exit codes and the rule *confirm before
+**only what is specific to the harness**. The key, `whoami`, `--json`, exit codes and the rule *confirm before
 you write* are in the skill **`benkei`** (`plugin/skills/benkei/SKILL.md`): read it first, at least its
-"Apps", "Processes" and "Exit codes" sections. Nothing here overrides it.
+"Harnesses", "Processes" and "Exit codes" sections. Nothing here overrides it.
 
-**Which company you work for is decided by the key of the session, not by this skill.** The app is
+**Which company you work for is decided by the key of the session, not by this skill.** The harness is
 installed only in the person's own company, never in a business company.
 
 **The data is private.** Only the owner of the profile reads it: any other person gets `NOT_THE_OWNER`,
-even with a role of the app. No other app gets anything. Never copy it into memory, documents, mail or
-another app, and never show it to anyone but the owner.
+even with a role of the harness. No other harness gets anything. Never copy it into memory, documents, mail or
+another harness, and never show it to anyone but the owner.
 
 ## Start
 
 ```
 benkei whoami --json          # roles must include health.owner; note the company
-benkei app use health         # without it the functions below do not exist
+benkei harness use health         # without it the functions below do not exist
 ```
 
 `cannot reach the gate` (exit 3): the host is stopped. Tell the person; do not start it.
 
-Every function is `benkei app call <function> '<json>' --json`. Dates are `YYYY-MM-DD`; "today" is in the
+Every function is `benkei harness call <function> '<json>' --json`. Dates are `YYYY-MM-DD`; "today" is in the
 profile's time zone. Quantities are read **without guessing**: `"3x12"`, `"20 reps"`, `"45s"`, `"2 min"`,
 `"10/leg"` are fine; `"8-12"`, `"AMRAP"` are refused (`INVALID_QUANTITY`): ask the person for one number.
 Times are minutes, `"mm:ss"` or `"h:mm:ss"`.
@@ -83,17 +83,17 @@ For these, write the exact line for the person to run **in their own terminal, n
 (the host refuses inside a Claude Code session):
 
 ```
-benkei-host admin --as <person> --company <company> app health <function> --file <path>
+benkei-host admin --as <person> --company <company> harness health <function> --file <path>
 ```
 
 After a yes you may write the JSON input into `<path>`; show it to the person.
 
 ## Processes (routes)
 
-Three strict routes, each one a task of the app. **There are no `...-start` functions**: a route is
+Three strict routes, each one a task of the harness. **There are no `...-start` functions**: a route is
 started with `benkei routes start health <route> --input '<json>'`, which a person does today (a key gets
 `FORBIDDEN`). Give the person the line. You may then follow it with `benkei routes get <id>` and
-`benkei routes advance <id>` (`benkei app use health` first), as the base skill says.
+`benkei routes advance <id>` (`benkei harness use health` first), as the base skill says.
 
 | Route | Input | Steps (run by routes, not by you) | Ends |
 |---|---|---|---|
@@ -106,7 +106,7 @@ started with `benkei routes start health <route> --input '<json>'`, which a pers
   never close it. The person answers with `training-confirm` (line above) and closes the task; then the
   route can be advanced. Advancing before an answer fails with `NOT_ANSWERED`: wait.
 - A `proposal` you bring may use **only exercises of the library** (`LIBRARY_EXERCISE_NOT_FOUND`
-  otherwise). Without one, the app proposes by its rules (least recent first, a group worked yesterday
+  otherwise). Without one, the harness proposes by its rules (least recent first, a group worked yesterday
   rests, an exercise with pain 4 or more in the last 7 days is left out).
 - For `log-training` **you** turn the person's free text into `entries` and `pains`; put their words in
   `report`. Show the entries before giving the start line.
@@ -142,7 +142,7 @@ started with `benkei routes start health <route> --input '<json>'`, which a pers
 
 ## What it cannot do
 
-- It sends nothing out and reads no free text with a model: the language is yours, the app takes
+- It sends nothing out and reads no free text with a model: the language is yours, the harness takes
   structured input.
 - It does not give medical advice. A pain is recorded, not diagnosed; for a serious one, say to see a
   professional.

@@ -16,10 +16,10 @@ benkei tools --json            # exactly what this role may call
 ```
 
 The role is a **section** of the `finance` harness (decisions 135 and 136): the gate lets it call
-the functions below and no other (`FORBIDDEN` before the app runs). Editing this folder gives no
+the functions below and no other (`FORBIDDEN` before the harness runs). Editing this folder gives no
 permission. The key, `whoami`, `--json`, exit codes and *confirm before you write* are in the skill
 **`benkei`**; amounts, mail and FacturaScripts in the skill **`finance`**. Amounts are in cents: show euros.
-Every function is `benkei app call <function> '<json>' --json`.
+Every function is `benkei harness call <function> '<json>' --json`.
 
 ## Functions
 

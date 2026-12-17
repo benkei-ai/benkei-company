@@ -1,28 +1,28 @@
 ---
 name: sales
-description: Work with the `sales` (Sales, "Anna") app of one Benkei company through the `benkei` command line - read the configuration of its shops and the orders it has seen, check how the fixed rules would screen a message (purchase notice, carrier notice, out-of-office, fraud risk, supplier, customer), link an identity to its PrestaShop customer in a shop, start the recording of a purchase notice, and follow the processes that answer customers (order status, delivery claim, product question, quote request, supplier mail) up to the draft a person sends. Use when the person asks about a shop's orders, a customer's order or delivery, a reply to a customer, a draft waiting to be sent, a purchase notice that was not recorded, a quote request, a supplier writing to the shop, or how a mail would be screened. Anna only drafts: it never sends.
+description: Work with the `sales` (Sales, "Anna") harness of one Benkei company through the `benkei` command line - read the configuration of its shops and the orders it has seen, check how the fixed rules would screen a message (purchase notice, carrier notice, out-of-office, fraud risk, supplier, customer), link an identity to its PrestaShop customer in a shop, start the recording of a purchase notice, and follow the processes that answer customers (order status, delivery claim, product question, quote request, supplier mail) up to the draft a person sends. Use when the person asks about a shop's orders, a customer's order or delivery, a reply to a customer, a draft waiting to be sent, a purchase notice that was not recorded, a quote request, a supplier writing to the shop, or how a mail would be screened. Anna only drafts: it never sends.
 ---
 
-# The `sales` app
+# The `sales` harness
 
-`sales` is Anna, the customer service agent of one company's shops. This skill covers **only what is specific to the app**. The key,
+`sales` is Anna, the customer service agent of one company's shops. This skill covers **only what is specific to the harness**. The key,
 `whoami`, `--json`, exit codes, tasks, processes and the rule *confirm before you write* are in the
-skill **`benkei`** (`plugin/skills/benkei/SKILL.md`; skim its "Apps", "Processes" and "Exit codes"
+skill **`benkei`** (`plugin/skills/benkei/SKILL.md`; skim its "Harnesses", "Processes" and "Exit codes"
 sections): read it first and follow it. Nothing here overrides it.
 
 **Which company you work for is decided by the key of the session, not by this skill.** The shops
-are configuration of the app (table `shops`), not companies.
+are configuration of the harness (table `shops`), not companies.
 
 ## Start
 
 ```
 benkei whoami --json          # roles must include sales.supervisor or sales.attendant; note the company
-benkei app use sales          # without it the functions below do not exist
+benkei harness use sales          # without it the functions below do not exist
 ```
 
 `cannot reach the gate` (exit 3): the host is stopped. Tell the person; do not start it.
 
-Every function is `benkei app call <function> '<json>' --json`. **Order totals come in cents**
+Every function is `benkei harness call <function> '<json>' --json`. **Order totals come in cents**
 (`18900` is 189.00 EUR): always show them in euros.
 
 ## Functions
@@ -32,7 +32,7 @@ Reads (no confirmation needed):
 | Function | Input | Gives |
 |---|---|---|
 | `shops` | `{}` | every shop: name, PrestaShop or not, domains, languages, delivered state ids, signature, supplier domains, quote hand-off, default shop |
-| `orders` | `{shop?, customer?, identity?}` | the orders the app has seen (cache), newest first, at most 50: reference, matter `prestashop:<shop>:order:<id>`, state, delivered, tracking, total, lines, `source` (`notice` or `prestashop`) |
+| `orders` | `{shop?, customer?, identity?}` | the orders the harness has seen (cache), newest first, at most 50: reference, matter `prestashop:<shop>:order:<id>`, state, delivered, tracking, total, lines, `source` (`notice` or `prestashop`) |
 | `triage` | `{from, subject?, text?, contactForm?}` | the fixed rules on one message, no model: `verdict` (`ignore`, `fraud-risk`, `supplier`, `customer`, `unclear`), `reason`, `route?` |
 | `normalize-purchase-notice`, `normalize-contact-form` | `{message:{from, subject?, text?, html?}}` | what the inbox does with a message: `record` a purchase notice (thread = the order's matter), or `keep` a contact form with its real sender. Used by the inbox; call them only to explain a message |
 
@@ -49,7 +49,7 @@ from Claude Code** (the host refuses inside a Claude Code session). After their 
 JSON input into a file and show it:
 
 ```
-benkei-host admin --as <person> --company <company> app sales <function> --file <path>
+benkei-host admin --as <person> --company <company> harness sales <function> --file <path>
 ```
 
 | Function | Input | Effect |
@@ -59,8 +59,8 @@ benkei-host admin --as <person> --company <company> app sales <function> --file 
 
 ## Processes: every message is a process
 
-Each customer message runs as one **route** of the app; its execution is a task of type
-`sales-<route>`. The app's routes run the steps; **you never call a step function**. You may
+Each customer message runs as one **route** of the harness; its execution is a task of type
+`sales-<route>`. The harness's routes run the steps; **you never call a step function**. You may
 `benkei routes advance <id>` and look at the execution (`benkei routes get <id>`,
 `benkei task list --execution <id>`), as the base skill says.
 
